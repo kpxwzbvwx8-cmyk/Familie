@@ -2547,3 +2547,75 @@ html[data-privacy-pending] #privacy-screen {
 .rem-row .rem-days, .rem-row .rem-h { grid-column: 1; }
 .rem-days { display: flex; align-items: center; gap: 8px; }
 .rem-days input { width: 85px; }
+
+/* ===================== Pokémon-Überschriften (gelb mit blauer Kontur) =====================
+   Wie das Logo: dicke blaue Kontur, darunter ein dunkelblauer Versatz-Schatten.
+   Genug Innenabstand, damit Kontur, Schatten und überstehende Buchstaben nicht abgeschnitten werden. */
+.font-solid, .topbar h1, .modal-head h2, .empty h2, .section-title {
+  font-family: "Pokemon Solid", var(--app-font);
+  font-weight: normal;
+  color: #ffcb05;
+  -webkit-text-stroke: .085em #3c5aa6;
+  paint-order: stroke fill;
+  text-shadow: .04em .07em 0 #2a4383, .06em .11em 0 rgba(20, 34, 80, .28);
+  letter-spacing: .07em;
+  line-height: 1.3;
+  padding: .08em .16em .2em .12em;
+  margin-left: -.12em;
+}
+.topbar h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.modal-head h2 { overflow: visible; }
+.section-title { font-size: 1.4rem; }
+.sec-expiry .section-title { color: #ffdfe3; -webkit-text-stroke-color: #c7263a; text-shadow: .04em .07em 0 #7a1020; }
+
+/* ===================== Archiv (PC-Boxen) ===================== */
+.archive-btn { border-color: #5d7fb5; }
+.pc-ico {
+  width: 20px; height: 16px; border-radius: 3px; background: linear-gradient(180deg, #6f9bf0, #2b55b4); position: relative;
+  box-shadow: inset 0 0 0 2px #1f3c86;
+}
+.pc-ico::after { content: ""; position: absolute; left: 4px; right: 4px; top: 4px; height: 5px; border-radius: 1px; background: #c9f0ff; }
+.arch { display: grid; gap: 10px; }
+.arch-intro p { margin: 0; font-size: 1rem; }
+.arch-search {
+  width: 100%; box-sizing: border-box; padding: 10px 14px; border-radius: 999px; font: inherit;
+  border: 2px solid var(--border); background: var(--surface); color: var(--text);
+}
+.arch-box-head {
+  display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; gap: 6px; padding: 8px; border-radius: 14px;
+  background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--wall) 85%, #fff) 0 10px, var(--wall) 10px 20px);
+  border: 3px solid color-mix(in srgb, var(--wall) 55%, #000); box-shadow: 0 3px 0 color-mix(in srgb, var(--wall) 45%, #000);
+}
+.arch-box-name {
+  display: grid; justify-items: center; padding: 6px 10px; border-radius: 10px; background: #fff; color: #2b2b33;
+  border: 2px solid color-mix(in srgb, var(--wall) 55%, #000); font-size: 1.1rem; text-align: center;
+}
+.arch-box-name small { font-size: .7rem; letter-spacing: .12em; color: #6b6b78; }
+.arch-nav {
+  height: 40px; border-radius: 10px; border: 2px solid #1f3c86; color: #fff; font: inherit; cursor: pointer;
+  background: linear-gradient(180deg, #6f9bf0, #3c6ad0 55%, #2b55b4); box-shadow: 0 2px 0 #1f3c86;
+}
+.arch-nav:disabled { opacity: .35; cursor: default; }
+.arch-list { display: grid; gap: 10px; min-height: 120px; }
+.arch-group { display: grid; gap: 5px; }
+.arch-group-title { font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.arch-count { margin: 0; }
+.arch-row {
+  --c: var(--u-normal);
+  display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: center; width: 100%; padding: 6px 10px; text-align: left;
+  font: inherit; color: var(--text); cursor: pointer; border-radius: 12px;
+  background: color-mix(in srgb, var(--c) 7%, var(--surface)); border: 2px solid color-mix(in srgb, var(--c) 35%, transparent); border-left: 6px solid var(--c);
+}
+.arch-row.u-info { --c: var(--u-info); } .arch-row.u-wichtig { --c: var(--u-wichtig); } .arch-row.u-dringend { --c: var(--u-dringend); }
+.arch-row:active { transform: scale(.99); }
+.arch-ico { display: grid; place-items: center; position: relative; height: 32px; }
+.arch-head { width: 30px; height: 30px; object-fit: cover; object-position: top; image-rendering: pixelated; border-radius: 50%; background: #fff; border: 2px solid var(--c); }
+.arch-ico .arch-head + .arch-head { position: absolute; left: 10px; top: 8px; width: 22px; height: 22px; }
+.arch-bell { font-size: 1.3rem; }
+.arch-main { display: grid; min-width: 0; }
+.arch-main b { font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.arch-main small { color: var(--muted); font-size: .82rem; }
+/* Dashboard-Knöpfe: Handbuch · Archiv · Filter in einer Reihe */
+.start-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 12px; }
+.start-tools .filter-btn { justify-content: center; padding: 4px 8px; font-size: .88rem; min-width: 0; white-space: nowrap; }
+.topbar h1.long { font-size: clamp(1rem, 5.2vw, 1.35rem); letter-spacing: .03em; }

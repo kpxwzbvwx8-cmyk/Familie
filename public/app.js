@@ -41,7 +41,7 @@ const state = {
 };
 
 const TABS = {
-  start: 'Start',
+  start: 'Dashboard',
   team: 'Team',
   notizen: 'Notizen',
   kalender: 'Kalender',
@@ -1890,9 +1890,10 @@ const eventPeopleIds = (ev) => eventPeople(ev).map((u) => u.id);
 
 function filterButtonHtml() {
   return `<div class="start-tools">
-    <button type="button" class="filter-btn handbook-btn" id="open-handbook"><img src="img/menu/dex.png" alt="">Trainer-Handbuch</button>
-    <button type="button" class="filter-btn" id="start-filter" aria-label="Filter und Sortierung">
-      <span class="fb-ball">${ballSvg('poke', 20)}</span><span class="fb-label">Ansicht &amp; Filter</span>
+    <button type="button" class="filter-btn handbook-btn" id="open-handbook" aria-label="Trainer-Handbuch"><img src="img/menu/dex.png" alt="">Handbuch</button>
+    <button type="button" class="filter-btn archive-btn" id="open-archive" aria-label="Archiv"><span class="pc-ico" aria-hidden="true"></span>Archiv</button>
+    <button type="button" class="filter-btn" id="start-filter" aria-label="Ansicht und Filter">
+      <span class="fb-ball">${ballSvg('poke', 20)}</span><span class="fb-label">Filter</span>
     </button>
   </div>`;
 }
@@ -1922,7 +1923,7 @@ function openStartFilter() {
   const html = () => {
     const f = startFilter();
     return `<div class="sf">
-      <div class="cm-box sf-box"><p>Wie möchtest du START sehen?</p><span class="cm-arrow" aria-hidden="true">▼</span></div>
+      <div class="cm-box sf-box"><p>Wie möchtest du dein DASHBOARD sehen?</p><span class="cm-arrow" aria-hidden="true">▼</span></div>
       ${sfGroup('view', 'Ansicht', `${START_LAYOUTS[f.layout].icon} ${START_LAYOUTS[f.layout].name}`, `<div class="sf-layouts">${Object.entries(START_LAYOUTS).map(([k, l]) => `<button type="button" class="sf-layout${f.layout === k ? ' on' : ''}" data-layout="${k}">
         <span class="sf-prev sf-prev-${k}" aria-hidden="true"><i></i><i></i><i></i></span>
         <b>${l.icon} ${esc(l.name)}</b><small>${esc(l.sub)}</small></button>`).join('')}</div>`)}
@@ -1940,7 +1941,7 @@ function openStartFilter() {
   openModal(html(), {
     cls: 'create-menu sf-modal',
     onMount: (modal) => {
-      typeText($('.sf-box p', modal), 'Wie möchtest du START sehen?');
+      typeText($('.sf-box p', modal), 'Wie möchtest du dein DASHBOARD sehen?');
       modal.addEventListener('click', (e) => {
         const f = startFilter();
         const fold = e.target.closest('[data-sfold]');
@@ -2180,6 +2181,122 @@ function eventMiniHtml(ev) {
   return `<button type="button" class="mini-row mini-ev${todo ? ' is-todo' : ''}" data-event-card="${esc(ev.id)}" data-occ="${esc(ev.occ || '')}" style="--c:${eventColor(ev)}"><span class="mini-ico">${icon}</span><span class="mini-when">${esc(when)}</span><span class="mini-what">${esc(ev.title)}</span>${ev.recurrence ? '<span class="mini-extra">🔁</span>' : ''}${inv && inv.status === 'accepted' ? '<span class="mini-extra">✅</span>' : ''}</button>`;
 }
 
+/* -------------------------------------------------------------------------
+ * Archiv – wie die PC-Boxen aus den Spielen: pro Monat eine Box
+ *  – erledigte, geschlossene und vergangene Aufgaben & Infos
+ *  – vergangene Termine und Erinnerungen (letzte 12 Monate)
+ *  – Antippen öffnet wie gewohnt das Popup
+ * ---------------------------------------------------------------------- */
+
+const ARCHIVE_WALLPAPERS = ['#7fb3e8', '#8ccf7e', '#f2b35b', '#d98ad6', '#7fd1c9', '#f08a8a'];
+
+function archiveItems() {
+  const now = Date.now();
+  const items = [];
+  for (const m of state.messages) {
+    if (m.inHandbook) continue;
+    if (m.deleteAt && Date.parse(m.deleteAt) <= now) continue;
+    if (sectionOf(m) !== 'vergangen') continue;
+    const t = Date.parse(m.closedAt || m.doneAt || m.deadlineAt || m.endAt || m.eventAt || m.createdAt);
+    items.push({ kind: isInfo(m) ? 'info' : 'task', t, m, title: m.title });
+  }
+  const from = addDays(startOfDay(new Date()), -365).getTime();
+  for (const ev of state.events) {
+    for (const o of occurrenceStarts(ev, from, now)) {
+      const inst = instanceOf(ev, o);
+      const past = inst.allDay ? evEndDay(inst) < startOfDay(new Date()) : Date.parse(inst.endAt) < now;
+      if (!past) continue;
+      items.push({ kind: isTodo(ev) ? 'todo' : 'event', t: Date.parse(inst.startAt), ev: inst, title: ev.title });
+    }
+  }
+  return items.sort((a, b) => b.t - a.t);
+}
+
+function archiveRowHtml(x) {
+  const d = new Date(x.t);
+  const date = d.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' });
+  if (x.m) {
+    const m = x.m;
+    const status = m.closedAt
+      ? (m.reviewStatus === 'accepted' ? '👍 abgenommen' : m.reviewStatus === 'rejected' || m.reviewStatus === 'missed' ? '😈 Strich' : '🔒 geschlossen')
+      : m.doneBy ? `✓ ${esc(nameOf(m.doneBy, '?'))}` : isInfo(m) ? 'Info' : 'vorbei';
+    return `<button type="button" class="arch-row u-${esc(m.urgency)}" data-arch-msg="${esc(m.id)}" data-info="${isInfo(m) ? '1' : ''}">
+      <span class="arch-ico">${ballSvg(urgencyInfo(m.urgency).ball, 26)}</span>
+      <span class="arch-main"><b>${esc(m.title)}</b><small>${esc(date)} · ${status}</small></span>
+    </button>`;
+  }
+  const ev = x.ev;
+  const time = ev.allDay ? 'ganztags' : formatTimeOnly(ev.startAt);
+  return `<button type="button" class="arch-row ev" data-arch-ev="${esc(ev.id)}" data-occ="${esc(ev.occ || '')}" style="--c:${eventColor(ev)}">
+    <span class="arch-ico">${isTodo(ev) ? '<span class="arch-bell">🔔</span>' : eventHeads(ev, 'arch-head')}</span>
+    <span class="arch-main"><b>${esc(ev.title)}</b><small>${esc(date)} · ${esc(time)}${ev.location ? ` · 📍 ${esc(ev.location)}` : ''}</small></span>
+  </button>`;
+}
+
+function openArchive() {
+  const all = archiveItems();
+  const monthKey = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+  const boxes = [...new Set(all.map((x) => monthKey(x.t)))];
+  let idx = 0;
+  let query = '';
+  const boxName = (k) => {
+    const [y, mo] = k.split('-').map(Number);
+    return new Date(y, mo - 1, 1).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+  };
+  const listHtml = () => {
+    if (!all.length) return emptyStateHtml('Das Archiv ist noch leer. Erledigtes und Vergangenes landet automatisch hier.');
+    if (query) {
+      const q = query.toLowerCase();
+      const hits = all.filter((x) => x.title.toLowerCase().includes(q) || (x.m && x.m.description.toLowerCase().includes(q)));
+      return hits.length
+        ? `<p class="hint arch-count">${hits.length} Treffer in allen Boxen</p>${hits.map(archiveRowHtml).join('')}`
+        : '<p class="hint arch-count">Nichts gefunden.</p>';
+    }
+    const items = all.filter((x) => monthKey(x.t) === boxes[idx]);
+    const tasks = items.filter((x) => x.m), cal = items.filter((x) => x.ev);
+    return (cal.length ? `<div class="arch-group"><span class="arch-group-title">📅 Kalender · ${cal.length}</span>${cal.map(archiveRowHtml).join('')}</div>` : '')
+      + (tasks.length ? `<div class="arch-group"><span class="arch-group-title">📋 Aufgaben &amp; Infos · ${tasks.length}</span>${tasks.map(archiveRowHtml).join('')}</div>` : '');
+  };
+  const headHtml = () => (boxes.length && !query ? `<div class="arch-box-head" style="--wall:${ARCHIVE_WALLPAPERS[idx % ARCHIVE_WALLPAPERS.length]}">
+      <button type="button" class="arch-nav" data-arch-step="1" aria-label="Ältere Box"${idx >= boxes.length - 1 ? ' disabled' : ''}>◀</button>
+      <span class="arch-box-name"><small>BOX ${boxes.length - idx}</small>${esc(boxName(boxes[idx]))}</span>
+      <button type="button" class="arch-nav" data-arch-step="-1" aria-label="Neuere Box"${idx <= 0 ? ' disabled' : ''}>▶</button>
+    </div>` : '');
+  openModal(
+    `<div class="modal-head"><h2>Archiv</h2><button class="icon-btn" data-close aria-label="Schließen">✕</button></div>
+     <div class="arch">
+       <div class="cm-box arch-intro"><p>Bills PC wurde hochgefahren. Hier liegt alles Erledigte und Vergangene – eine Box pro Monat.</p></div>
+       <input class="arch-search" type="search" placeholder="🔍 Im Archiv suchen …" aria-label="Im Archiv suchen">
+       <div id="arch-head">${headHtml()}</div>
+       <div class="arch-list" id="arch-list">${listHtml()}</div>
+     </div>`,
+    {
+      cls: 'archive-modal',
+      onMount: (modal) => {
+        const refresh = () => { $('#arch-head', modal).innerHTML = headHtml(); $('#arch-list', modal).innerHTML = listHtml(); };
+        $('.arch-search', modal).addEventListener('input', (e) => { query = e.target.value.trim(); refresh(); });
+        modal.addEventListener('click', (e) => {
+          const step = e.target.closest('[data-arch-step]');
+          if (step) { idx = Math.max(0, Math.min(boxes.length - 1, idx + Number(step.dataset.archStep))); refresh(); return; }
+          const msg = e.target.closest('[data-arch-msg]');
+          if (msg) { if (msg.dataset.info) openInfoPopup([msg.dataset.archMsg]); else openMessageDetail(msg.dataset.archMsg); return; }
+          const ev = e.target.closest('[data-arch-ev]');
+          if (ev) openEventDetail(ev.dataset.archEv, ev.dataset.occ || null);
+        });
+        // Wischen blättert durch die Boxen
+        const list = $('#arch-list', modal);
+        let sx = null;
+        list.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; }, { passive: true });
+        list.addEventListener('touchend', (e) => {
+          if (sx == null || query) return;
+          const dx = e.changedTouches[0].clientX - sx; sx = null;
+          if (Math.abs(dx) > 70) { idx = Math.max(0, Math.min(boxes.length - 1, idx + (dx < 0 ? -1 : 1))); refresh(); }
+        });
+      },
+    }
+  );
+}
+
 function renderAustausch(view) {
   if (!state.me) { view.innerHTML = ''; return; }
   const showBanner = pushSupported && state.me ? Notification.permission === 'default' : false;
@@ -2213,8 +2330,9 @@ function renderAustausch(view) {
   for (const c of compactStartItems()) entries.push({ ...c, kind: 'mini', general: true, people: [] });
 
   // „Läuft aus“ betrifft immer dich selbst – wird nie weggefiltert
-  const shown = entries.filter((x) => x.sec === 'auslaufend' || (x.general ? filterShows(x.genKey, f) : peopleVisible(x.people, f) && filterShows(x.type, f)));
-  const hiddenCount = entries.length - shown.length;
+  // Vergangenes gehört ins Archiv, nicht aufs Dashboard
+  const shown = entries.filter((x) => x.sec !== 'vergangen').filter((x) => x.sec === 'auslaufend' || (x.general ? filterShows(x.genKey, f) : peopleVisible(x.people, f) && filterShows(x.type, f)));
+  const hiddenCount = entries.filter((x) => x.sec !== 'vergangen').length - shown.length;
   const cardHtml = (x) => (x.ev ? eventCardHtml(x.ev, { overdue: x.overdue }) : messageHtml(x.m));
   const byTime = (a, b) => (b.ev && b.ev.allDay ? 1 : 0) - (a.ev && a.ev.allDay ? 1 : 0) || a.t - b.t;
   // Aufgaben: dringend zuerst, dann nach Zeit · Kalender: nach Uhrzeit (ganztägig oben)
@@ -2288,6 +2406,7 @@ function renderAustausch(view) {
   }
   view.innerHTML = banner + filterButtonHtml() + invitationCardsHtml() + list;
   $('#open-handbook', view).addEventListener('click', openHandbook);
+  $('#open-archive', view).addEventListener('click', openArchive);
   $('#start-filter', view).addEventListener('click', openStartFilter);
   bindEventCards(view);
   view.querySelectorAll('.mini-info[data-info]').forEach((b) => b.addEventListener('click', () => openInfoPopup([b.dataset.info])));
@@ -4481,7 +4600,7 @@ function openEventForm({ day = null, event = null, kind = null, hour = null, sco
          <div class="ev-invite">${others.map((u) => `<label class="ev-inv" style="--c:${GENDER_COLORS[u.gender] || GENDER_COLORS.both}">
            <input type="checkbox" name="invite" value="${esc(u.id)}"${invited.includes(u.id) ? ' checked' : ''}>
            <span>${figureImg(u, 'head')}${esc(u.firstName)}</span></label>`).join('')}</div>
-         <p class="hint">Eingeladene bekommen die Einladung auf ihren Start-Bildschirm. Nach der Zusage gelten die Hinweise auch für sie.</p>
+         <p class="hint">Eingeladene bekommen die Einladung auf ihr Dashboard. Nach der Zusage gelten die Hinweise auch für sie.</p>
        </div>` : ''}
        <div class="field"${alarm ? ' hidden' : ''}><span>Hinweise</span>
          <div class="rem-list" id="rem-list">${rems.map((r) => reminderRowHtml(allDay, r)).join('')}</div>
@@ -7239,6 +7358,7 @@ async function showWhatsNew() {
 function render() {
   const view = $('#view');
   $('#tab-title').textContent = TABS[state.tab];
+  $('#tab-title').classList.toggle('long', TABS[state.tab].length > 12); // lange Titel etwas kleiner statt abgeschnitten
   document.title = state.tab === 'start' ? 'Familie' : `${TABS[state.tab]} · Familie`;
   document.querySelectorAll('.tabbar [data-tab]').forEach((b) => {
     const active = b.dataset.tab === state.tab;
@@ -7529,7 +7649,7 @@ async function startApp() {
     lsSet('familie.introSeen', true);
     dsSay('', { speaker: 'Prof. Familie', pages: [
       `Hallo ${state.me.firstName}! Willkommen in der Welt der Familie!`,
-      'Auf START siehst du alles, was heute, morgen und in den nächsten 7 Tagen ansteht – Aufgaben, Infos und Termine.',
+      'Auf dem DASHBOARD siehst du alles, was heute, morgen und in den nächsten 7 Tagen ansteht – Aufgaben, Infos und Termine.',
       'Mit dem ＋ unten rechts legst du eine Info, eine Aufgabe oder einen Termin an.',
       'Über den X-Knopf erreichst du Team, Notizen, Kalender und das gefürchtete Board der Schande.',
       'Siehst du ein ?, tippe darauf – dann erkläre ich dir, was es damit auf sich hat. Viel Spaß!',
