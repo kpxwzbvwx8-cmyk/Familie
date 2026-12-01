@@ -6863,8 +6863,21 @@ function openDossier(userId) {
  *  blau für Trainer, rosa für Trainerinnen
  * ---------------------------------------------------------------------- */
 
-const APP_VERSION = '1.2.9';
+const APP_VERSION = '1.3.0';
 const CHANGELOG = [
+  {
+    version: '1.3.0', date: '2026-12-01', title: 'Willkommen im Dashboard!',
+    intro: 'Aus START wird dein DASHBOARD – aufgeräumt wie nie: Vergangenes wandert in Bills PC, und die Pokémon-Überschriften strahlen wieder in voller Pracht.',
+    items: [
+      '„Start“ heißt jetzt „Dashboard“ – oben, im Menü und in der Reiterleiste',
+      'Neu: das Archiv im Stil der PC-Boxen – eine Box pro Monat, mit ◀ ▶ oder Wischen blättern',
+      'Im Archiv: erledigte und vergangene Aufgaben, Infos, Termine und Erinnerungen – mit Suche über alle Boxen',
+      '„Vergangen“ verschwindet vom Dashboard – dort steht nur noch, was ansteht',
+      'Handbuch, Archiv und Filter als drei Knöpfe in einer Reihe',
+      'Gelb-blaue Überschriften mit kräftiger Kontur und Logo-Schatten – nichts wird mehr abgeschnitten',
+      'Fehler behoben: Kalender und Hinweise funktionieren wieder (die Datenbank war nach einem Update nicht auf dem neuen Stand)',
+    ],
+  },
   { version: '1.2.9', date: '2026-11-27', title: 'Deine Checkliste geht wieder auf Tour!',
     intro: 'Pack deine Notizen direkt in eine Erinnerung und schicke dein Team an den passenden Wochentagen los.',
     items: ['Mehrere Notizen mit Checklisten, Zeichnungen und Bildern lassen sich in Erinnerungen einbetten. Deine eigene Beschreibung hat weiterhin Platz.',
