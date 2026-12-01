@@ -3676,6 +3676,10 @@ const REMINDERS_ALLDAY = [
 ];
 const specToValue = (r) => (r.k === 'offset' ? `o:${r.m}` : r.k === 'day' ? ([0, 1, 2, 7].includes(Number(r.d)) ? `d:${r.d}` : 'd:custom') : 'custom');
 function reminderLabel(r, allDay) {
+  const base = reminderLabelBase(r, allDay);
+  return Array.isArray(r.days) && r.days.length ? `${base} · nur ${r.days.map((d) => WEEKDAYS[d - 1]).join(', ')}` : base;
+}
+function reminderLabelBase(r, allDay) {
   if (Object.hasOwn(ALARM_TONES, r.tone)) return ALARM_TONES[r.tone].name;
   if (r.k === 'custom') return `Am ${formatDateTime(r.at)} Uhr`;
   if (r.k === 'day') {
@@ -4502,6 +4506,7 @@ function reminderRowHtml(allDay, spec = null) {
     <input type="time" class="rem-h dt" value="${esc(spec && spec.k === 'day' && spec.h ? spec.h : '09:00')}"${v.startsWith('d:') ? '' : ' hidden'} aria-label="Uhrzeit des Hinweises">
     <input type="datetime-local" class="rem-at dt"${spec && spec.k === 'custom' ? ` value="${toLocalInput(new Date(spec.at))}"` : ' hidden'} aria-label="Hinweis am">
     <button type="button" class="rem-del" aria-label="Hinweis entfernen">✕</button>
+    <div class="rem-wd" hidden><span>an:</span>${WEEKDAYS.map((label, i) => `<label class="rem-wd-day"><input type="checkbox" value="${i + 1}"${!Array.isArray(spec?.days) || spec.days.includes(i + 1) ? ' checked' : ''}><span>${label}</span></label>`).join('')}</div>
   </div>`;
 }
 
@@ -4668,6 +4673,11 @@ function openEventForm({ day = null, event = null, kind = null, hour = null, sco
             row.querySelector('.rem-h').hidden = !row.querySelector('.rem-sel').value.startsWith('d:');
             row.querySelector('.rem-days').hidden = row.querySelector('.rem-sel').value !== 'd:custom';
             row.querySelector('.rem-del').hidden = remList.children.length <= 1;
+            // Wiederholung an Wochentagen: Hinweis gilt an den angehakten Tagen (nur die gewählten Wochentage stehen zur Wahl)
+            const wd = row.querySelector('.rem-wd');
+            const chosen = form.elements.rep.value === 'weekdays' ? [...form.querySelectorAll('[name=weekday]:checked')].map((i) => i.value) : [];
+            wd.hidden = chosen.length < 2 || row.querySelector('.rem-sel').value === 'none';
+            wd.querySelectorAll('.rem-wd-day').forEach((l) => { l.hidden = !chosen.includes(l.querySelector('input').value); });
           });
           $('#rem-add', modal).hidden = remList.children.length >= 6;
           syncCustomMax();
@@ -4685,7 +4695,8 @@ function openEventForm({ day = null, event = null, kind = null, hour = null, sco
             form.elements.repUntil.value = toDateInput(new Date(s.getFullYear(), s.getMonth() + 3, s.getDate()));
           }
         };
-        form.elements.rep.addEventListener('change', syncRepeat);
+        form.elements.rep.addEventListener('change', () => { syncRepeat(); syncRows(); });
+        form.querySelectorAll('[name=weekday]').forEach((i) => i.addEventListener('change', syncRows));
         form.elements.repEnd.addEventListener('change', syncRepeat);
         form.elements.allDay.addEventListener('change', () => {
           const s = readStart() || base;
@@ -4805,6 +4816,17 @@ function openEventForm({ day = null, event = null, kind = null, hour = null, sco
               const days = v === 'd:custom' ? Number(row.querySelector('.rem-d').value) : Number(v.slice(2));
               if (!Number.isInteger(days) || Math.abs(days) > 365) { err.textContent = 'Bitte einen gültigen Tagesabstand bis 365 Tage eingeben.'; return; }
               reminders.push({ k: 'day', d: days, h: (row.querySelector('.rem-h').value || '09:00').slice(0, 5) });
+            }
+          }
+          // Hinweise nur an bestimmten Wochentagen
+          if (recurrence?.weekdays && recurrence.weekdays.length > 1) {
+            let idx = 0;
+            for (const row of remList.querySelectorAll('.rem-row')) {
+              if (row.querySelector('.rem-sel').value === 'none') continue;
+              const days = [...row.querySelectorAll('.rem-wd-day input:checked')].map((i) => Number(i.value)).filter((d) => recurrence.weekdays.includes(d));
+              if (!days.length) { err.textContent = 'Wähle für jeden Hinweis mindestens einen Wochentag.'; return; }
+              if (reminders[idx] && days.length < recurrence.weekdays.length) reminders[idx].days = days.sort();
+              idx++;
             }
           }
           if (alarm) {
@@ -7241,8 +7263,15 @@ function openDossier(userId) {
  *  blau für Trainer, rosa für Trainerinnen
  * ---------------------------------------------------------------------- */
 
-const APP_VERSION = '1.3.3';
+const APP_VERSION = '1.3.4';
 const CHANGELOG = [
+  {
+    version: '1.3.4', date: '2026-12-01', title: 'Hinweise nach Wochentag',
+    items: [
+      'Wiederholung an ausgewählten Wochentagen: Jeder Hinweis kann für bestimmte dieser Tage gelten',
+      'Zum Beispiel Montag um 7:00 und Mittwoch & Freitag um 9:00 – einfach mehrere Hinweise anlegen',
+    ],
+  },
   {
     version: '1.3.3', date: '2026-12-01', title: 'Aufgeräumter Notiz-Editor',
     items: [

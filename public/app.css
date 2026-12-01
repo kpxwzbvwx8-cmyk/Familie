@@ -2741,3 +2741,10 @@ html[data-privacy-pending] #privacy-screen {
 .note-topbar { gap: 6px; }
 .note-tb-btn.notify { padding: 8px 12px; font-size: 1.1rem; }
 .note-tb-title { min-width: 0; overflow: hidden; }
+/* Hinweis nur an bestimmten Wochentagen */
+.rem-wd { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: .85rem; color: var(--muted); }
+.rem-wd[hidden], .rem-wd-day[hidden] { display: none; }
+.rem-wd-day input { position: absolute; opacity: 0; pointer-events: none; }
+.rem-wd-day span { display: inline-block; min-width: 30px; padding: 3px 7px; text-align: center; border-radius: 999px; border: 2px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
+.rem-wd-day input:checked + span { background: #3c5aa6; border-color: #1f3c86; color: #fff; }
+.rem-row .rem-wd { grid-column: 1 / -1; }
