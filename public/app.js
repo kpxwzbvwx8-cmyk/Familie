@@ -1471,6 +1471,10 @@ function bindMessage(el, { toggle = true } = {}) {
     bindAttachedNote(attachment, message, message.attachedNotes[i], checkOffset);
     checkOffset += snapCheckCount(message.attachedNotes[i]);
   });
+  el.querySelectorAll('[data-note-refresh]').forEach((b) => b.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (message) refreshMessageNote(message, Number(b.dataset.noteRefresh));
+  }));
   if (toggle) {
     // Start: schmale Karte – Antippen öffnet die Details
     el.addEventListener('click', (e) => {
@@ -5349,6 +5353,41 @@ async function shareLiveNotes(noteIds, userIds) {
   await loadNotes().catch(() => {});
 }
 
+/** Hat sich die Original-Notiz seit dem Einbetten geändert? */
+function noteOutdated(note, sourceId) {
+  const src = state.notes.find((n) => n.id === sourceId);
+  if (!src) return false;
+  const snap = snapshotNote(src).attached_note;
+  return snap.content !== note.content || (snap.title || '') !== (note.title || '');
+}
+/** Feste Einbettung erneuern: neuer Inhalt, Häkchen bleiben bei gleichen Punkten erhalten */
+async function refreshMessageNote(m, index) {
+  const old = m.attachedNotes[index];
+  const src = state.notes.find((n) => n.id === attachedNoteSource(old));
+  if (!src) { toast('Die Original-Notiz ist nicht mehr verfügbar.'); return; }
+  if (!(await dsAsk('Die eingebettete Notiz durch den aktuellen Stand ersetzen? Häkchen bei gleichen Punkten bleiben erhalten.', { yes: 'Aktualisieren' }))) return;
+  const items = (html) => { const t = document.createElement('template'); t.innerHTML = sanitizeNoteHtml(html || ''); return [...t.content.querySelectorAll(CHECK_ITEM)].map((li) => li.textContent.trim()); };
+  const offset = m.attachedNotes.slice(0, index).reduce((n, x) => n + snapCheckCount(x), 0);
+  const oldItems = items(old.content);
+  const oldChecks = m.checks.slice(offset, offset + oldItems.length);
+  const done = new Map();
+  oldItems.forEach((txt, i) => { if (oldChecks[i]) done.set(txt, (done.get(txt) || 0) + 1); });
+  const snap = snapshotNote(src);
+  const newChecks = items(snap.attached_note.content).map((txt) => {
+    const n = done.get(txt) || 0;
+    if (n) { done.set(txt, n - 1); return true; }
+    return false;
+  });
+  const checks = [...m.checks.slice(0, offset), ...newChecks, ...m.checks.slice(offset + oldItems.length)];
+  const note = { ...snap.attached_note, ...(old.photoSource ? { photoSource: old.photoSource } : {}) };
+  try {
+    const row = must(await sb.rpc('refresh_message_note', { p_message: m.id, p_revision: m.editRevision, p_index: index, p_note: note, p_checks: checks }));
+    upsertMessage(mapMessage(row));
+    refreshMessageDetail(m.id);
+    toast('🔄 Notiz aktualisiert – abhaken geht weiterhin, bearbeiten nicht.');
+  } catch (e) { toast(e.message); }
+}
+
 /** Original-Notiz einer eingebetteten Kopie (neu: „source“; ältere: Foto-Quelle oder eindeutiger Titel) */
 function attachedNoteSource(note) {
   const id = note.source || note.photoSource;
@@ -5369,6 +5408,8 @@ function attachedNoteHtml(m, note, index, kind = 'message') {
       <div class="note-text">${sanitizeNoteHtml(shown.content)}</div>
       <canvas class="note-canvas" aria-hidden="true"></canvas>
     </div></section>${cardPhotosHtml(kind, { id: m.id, hasPhotos: note.photoSource }, note.slot || index + 1)}
+    ${kind === 'message' && !note.live && source && state.me && m.authorId === state.me.id && noteOutdated(note, source)
+      ? `<div class="note-refresh-row"><small class="hint">📝 Die Original-Notiz wurde geändert.</small><button type="button" class="btn small primary" data-note-refresh="${index}">🔄 Auf neuesten Stand bringen</button></div>` : ''}
     <div class="note-jump-row">
       <small class="hint">${live ? 'Abhaken ändert die Notiz selbst – bearbeiten kannst du sie in den Notizen.' : 'Hier kannst du nur abhaken – die Notiz bleibt, wie sie ist.'}</small>
       ${source ? `<button type="button" class="btn small note-jump" data-note-jump="${esc(source)}">📝 Zur Notiz${live ? ' (bearbeiten)' : ''}</button>` : note.live ? '' : '<small class="hint">Die Original-Notiz ist für dich nicht verfügbar.</small>'}
@@ -7125,8 +7166,18 @@ function openDossier(userId) {
  *  blau für Trainer, rosa für Trainerinnen
  * ---------------------------------------------------------------------- */
 
-const APP_VERSION = '1.3.1';
+const APP_VERSION = '1.3.2';
 const CHANGELOG = [
+  {
+    version: '1.3.2', date: '2026-12-01', title: 'Briefe in allen Farben',
+    intro: 'Deine Notizen bekommen mehr Ansichten, ganze Briefpapier-Hintergründe – und fest eingebettete Listen lassen sich auf den neuesten Stand bringen.',
+    items: [
+      'Notizen: Ansichten ▦ Kacheln, ☰ Liste und ✉️ Briefe – dazu Sortierung und Suche',
+      'Im Editor ist jetzt der ganze Hintergrund im gewählten Briefpapier',
+      'Beim Schreiben rutscht die aktuelle Zeile automatisch über die Tastatur',
+      'Fest eingebettete Notiz geändert? Wer die Aufgabe erstellt hat, bringt sie mit „🔄 Auf neuesten Stand bringen“ in die Aufgabe – Häkchen bleiben erhalten, die anderen können weiterhin nur abhaken',
+    ],
+  },
   {
     version: '1.3.1', date: '2026-12-01', title: 'Notizen mit Gedächtnis',
     intro: 'Eingebettete Notizen kannst du jetzt freigeben – und jede Notiz merkt sich ihre letzten Fassungen.',

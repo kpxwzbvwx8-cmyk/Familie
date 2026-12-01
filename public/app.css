@@ -2712,3 +2712,5 @@ html[data-privacy-pending] #privacy-screen {
 .note-letter-head small { color: #6b6a72; white-space: nowrap; }
 .note-letter-text { line-height: 28px; white-space: pre-wrap; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; color: #3c3b43; }
 .note-letter:active { transform: scale(.99); }
+.note-refresh-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin: 6px 4px 0; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, #2f80ed 10%, var(--surface)); border: 2px dashed color-mix(in srgb, #2f80ed 45%, transparent); }
+.note-refresh-row .hint { margin: 0; }
