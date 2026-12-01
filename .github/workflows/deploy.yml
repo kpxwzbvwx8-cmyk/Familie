@@ -28,6 +28,11 @@ jobs:
     name: Supabase aktualisieren
     if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
+    # pipefail: Fehler von „supabase …“ dürfen nicht durch das nachgeschaltete „| tee“ verschluckt werden –
+    # sonst wird die Web-App veröffentlicht, obwohl die Datenbank nicht aktualisiert wurde.
+    defaults:
+      run:
+        shell: bash -eo pipefail {0}
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
