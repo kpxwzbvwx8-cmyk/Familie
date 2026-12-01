@@ -1469,7 +1469,7 @@ function bindMessage(el, { toggle = true } = {}) {
   const message = state.messages.find((m) => m.id === el.dataset.msg);
   el.querySelectorAll('.task-note').forEach((attachment, i) => {
     bindAttachedNote(attachment, message, message.attachedNotes[i], checkOffset);
-    checkOffset += attachment.querySelectorAll(CHECK_ITEM).length;
+    checkOffset += snapCheckCount(message.attachedNotes[i]);
   });
   if (toggle) {
     // Start: schmale Karte – Antippen öffnet die Details
@@ -2579,7 +2579,8 @@ function openNewMessage(preset = 'normal', saveInHandbook = false, edit = null) 
        </details>
        <details class="attachment-picker" id="attach-note-box"${preset === 'info' ? ' hidden' : ''}>
          <summary>Notizen einbetten <output></output></summary>
-         <small class="hint">Die ausgewählten Notizen werden mit ihren Bildern in die Aufgabe kopiert und für die Familie sichtbar.</small>
+         <div class="toggle-row live-toggle"><span>✏️ Zur Bearbeitung freigeben</span>${switchToggle('notesLive', Boolean(edit?.attachedNotes.some((n) => n.live)))}</div>
+         <small class="hint">An: alle Beteiligten sehen immer den aktuellen Stand und können die Notiz bearbeiten (sie wird mit ihnen geteilt). Aus: die Notiz wird so eingebettet, wie sie jetzt ist – nur abhaken.${edit ? ' Gilt für neu hinzugefügte Notizen.' : ''}</small>
          ${edit ? edit.attachedNotes.map((n, i) => attachmentChoice('keepNote', i + 1, n.title || 'Ohne Überschrift', true)).join('') : ''}
          ${edit?.attachedNotes.length && state.notes.length ? '<small class="hint">Weitere Notizen hinzufügen</small>' : ''}
          ${state.notes.map((n) => attachmentChoice('attachedNote', n.id, n.title || 'Ohne Überschrift')).join('') || (edit?.attachedNotes.length ? '' : '<p class="hint">Noch keine Notizen vorhanden.</p>')}
@@ -2836,7 +2837,8 @@ function openNewMessage(preset = 'normal', saveInHandbook = false, edit = null) 
             const notes = isInfoMsg ? [] : f.getAll('attachedNote').map((id) => {
               const note = state.notes.find((n) => n.id === id);
               if (!note) throw Error('Eine gewählte Notiz ist nicht mehr verfügbar.');
-              return snapshotNote(note);
+              const snap = snapshotNote(note);
+              return form.elements.notesLive?.checked ? { ...snap, attached_note: { ...snap.attached_note, live: true } } : snap;
             });
             const selectedPhotos = await photos.read();
             if (guide && !f.get('description').trim() && !selectedPhotos.length) {
@@ -2875,6 +2877,7 @@ function openNewMessage(preset = 'normal', saveInHandbook = false, edit = null) 
               note_checks: notes.flatMap((n) => n.note_checks),
             }).select().single());
             upsertMessage(mapMessage(row));
+            if (form.elements.notesLive?.checked && f.getAll('attachedNote').length) await shareLiveNotes(f.getAll('attachedNote'), [row.author_id, ...(row.assignees || [])]);
             close();
             if (edit) { toast(guide ? 'Anleitung gespeichert.' : 'Aufgabe gespeichert.'); return; }
             catchAnimation(guide ? 'Im Trainer-Handbuch gespeichert!' : isInfoMsg ? 'Info verschickt!' : 'Aufgabe verteilt!');
@@ -4611,7 +4614,8 @@ function openEventForm({ day = null, event = null, kind = null, hour = null, sco
        ${repeatFieldHtml(rec)}
        ${todo ? `<details class="attachment-picker">
          <summary>Notizen einbetten</summary>
-         <p class="hint">Die Notizen werden samt Bildern in die Erinnerung kopiert und für deine Familie sichtbar. Bei jeder Wiederholung beginnt eine neue Checkliste.</p>
+         <div class="toggle-row live-toggle"><span>✏️ Zur Bearbeitung freigeben</span>${switchToggle('eventNotesLive', Boolean(ev?.attachedNotes?.some((n) => n.live)))}</div>
+         <p class="hint">An: alle sehen den aktuellen Stand und können die Notiz bearbeiten – Häkchen gelten dann für die Notiz selbst. Aus: die Notiz wird fest eingebettet, und bei jeder Wiederholung beginnt eine neue Checkliste.</p>
          ${(ev?.attachedNotes || []).map(n => attachmentChoice('keepEventNote', n.id, n.title || 'Ohne Überschrift', true)).join('')}
          ${state.notes.map(n => attachmentChoice('eventNote', n.id, n.title || 'Ohne Überschrift')).join('')}
          ${!state.notes.length && !ev?.attachedNotes.length ? '<p class="hint">Lege zuerst unter Notizen eine Liste an.</p>' : ''}
@@ -4816,10 +4820,11 @@ function openEventForm({ day = null, event = null, kind = null, hour = null, sco
             const row = must(await sb.rpc('save_event_with_notes', {
               p_notes_revision: ev?.notesRevision || 0,
               p_notes: todo ? [
-                ...[...form.querySelectorAll('[name=keepEventNote]:checked')].map(input => ({ keep: input.value })),
+                ...[...form.querySelectorAll('[name=keepEventNote]:checked')].map(input => ({ keep: input.value, live: Boolean(form.elements.eventNotesLive?.checked) })),
                 ...[...form.querySelectorAll('[name=eventNote]:checked')].map(input => {
                   const note = state.notes.find(n => n.id === input.value);
-                  return { note_id: note.id, updated_at: note.updatedAt, check_count: snapshotNote(note).note_checks.length };
+                  const live = Boolean(form.elements.eventNotesLive?.checked);
+                  return { note_id: note.id, updated_at: note.updatedAt, check_count: live ? 0 : snapshotNote(note).note_checks.length, live };
                 }),
               ] : (ev?.attachedNotes || []).map(note => ({ keep: note.id })),
               p_photos: await photos.read(), p_split_id: split ? ev.id : null, p_split_occ: split ? ev.occ : null, p_single: scope === 'one',
@@ -4829,6 +4834,11 @@ function openEventForm({ day = null, event = null, kind = null, hour = null, sco
               p_kind: todo ? 'todo' : 'event', p_assignees: todo ? assignees : [], p_recurrence: recurrence,
             }));
             const saved = mapEvent(row);
+            if (todo && form.elements.eventNotesLive?.checked) {
+              const ids = [...form.querySelectorAll('[name=eventNote]:checked')].map((i) => i.value)
+                .concat((saved.attachedNotes || []).map((n) => n.source).filter(Boolean));
+              if (ids.length) await shareLiveNotes([...new Set(ids)], [state.me.id, ...assignees]);
+            }
             if (info && state.me && !readOf(info)) { await markInfo(info); }
             await loadEvents().catch(() => {});
             const fresh = targetId ? invitees.filter((id) => !invited.includes(id)) : invitees;
@@ -5290,6 +5300,55 @@ function snapshotNote(note) {
   };
 }
 
+/** Verlauf einer Notiz: die letzten 2 Fassungen mit Zeit und Person – „Wiederherstellen“ übernimmt sie in den Editor */
+async function openNoteHistory(noteId, onRestore) {
+  const r = await sb.from('note_versions').select('*').eq('note_id', noteId).order('saved_at', { ascending: false }).limit(2);
+  if (r.error) { toast(r.error.message); return; }
+  const cur = state.notes.find((n) => n.id === noteId);
+  const plain = (html) => { const d = document.createElement('div'); d.innerHTML = sanitizeNoteHtml((html || '').replace(/<\/?(div|p|li|ul|ol)\b[^>]*>|<br\s*\/?>/gi, ' $&')); return d.textContent.replace(/\s+/g, ' ').trim(); };
+  const row = (v, i, current = false) => `<div class="hist-row${current ? ' current' : ''}">
+      <div class="hist-head"><b>${current ? 'Aktuell' : i === 0 ? 'Vorherige Fassung' : 'Davor'}</b>
+        <small>${esc(formatDateTime(current ? v.updatedAt : v.edited_at))} Uhr · ${esc(nameOf(current ? v.updatedBy : v.edited_by, 'unbekannt'))}</small></div>
+      <p class="hist-text"><b>${esc(v.title || 'Ohne Überschrift')}</b> – ${esc(plain(v.content).slice(0, 220)) || '<i>(leer)</i>'}</p>
+      ${current ? '' : `<button type="button" class="btn small" data-restore="${i}">↩️ Diese Fassung wiederherstellen</button>`}
+    </div>`;
+  openModal(`<div class="modal-head"><h2>Verlauf</h2><button class="icon-btn" data-close aria-label="Schließen">✕</button></div>
+    <div class="hist">
+      <p class="hint">Die letzten zwei Änderungen werden aufgehoben – falls mal etwas schiefgeht.</p>
+      ${cur ? row(cur, -1, true) : ''}
+      ${r.data.length ? r.data.map((v, i) => row(v, i)).join('') : '<p class="hint">Noch keine früheren Fassungen.</p>'}
+    </div>`, {
+    onMount: (modal, close) => modal.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-restore]');
+      if (!b) return;
+      if (!(await dsAsk('Diese Fassung in die Notiz übernehmen? Danach „Hochladen“ tippen, um sie zu speichern.', { yes: 'Übernehmen' }))) return;
+      close();
+      onRestore(r.data[Number(b.dataset.restore)]);
+    }),
+  });
+}
+
+/** „Zur Bearbeitung freigegebene“ Einbettung: die aktuelle Notiz (falls für mich sichtbar) */
+const liveNoteOf = (note) => (note && note.live ? state.notes.find((n) => n.id === (note.source || note.photoSource)) || null : null);
+/** Anzahl der Abhak-Punkte in der eingebetteten Kopie (für die Zuordnung der Häkchen) */
+function snapCheckCount(note) {
+  const t = document.createElement('template');
+  t.innerHTML = sanitizeNoteHtml(note.content || '');
+  return t.content.querySelectorAll(CHECK_ITEM).length;
+}
+/** Freigegebene Notizen mit den beteiligten Personen teilen (nur der Besitzer der Notiz kann einladen) */
+async function shareLiveNotes(noteIds, userIds) {
+  for (const id of noteIds) {
+    const n = state.notes.find((x) => x.id === id);
+    if (!n || n.ownerId !== state.me.id) continue;
+    const add = userIds.filter((u) => u && u !== n.ownerId && !n.sharedWith.includes(u));
+    if (!add.length) continue;
+    const r = await sb.from('notes').update({ shared_with: [...n.sharedWith, ...add] }).eq('id', id);
+    if (r.error) toast(r.error.message);
+  }
+  await loadNotes().catch(() => {});
+}
+
 /** Original-Notiz einer eingebetteten Kopie (neu: „source“; ältere: Foto-Quelle oder eindeutiger Titel) */
 function attachedNoteSource(note) {
   const id = note.source || note.photoSource;
@@ -5300,19 +5359,58 @@ function attachedNoteSource(note) {
 
 function attachedNoteHtml(m, note, index, kind = 'message') {
   const source = attachedNoteSource(note);
-  return `<details class="guide-entry task-attachment" data-attachment="note-${index}">
-    <summary>${ballSvg('poke', 16)}<span>${esc(note.title || 'Notiz')}</span></summary>
-    <section class="note-paper task-note" style="${esc(paperStyle(note.paper))}"><div class="note-sheet">
-      <div class="note-text">${sanitizeNoteHtml(note.content)}</div>
+  const live = liveNoteOf(note);
+  const shown = live || note;
+  const who = live && live.updatedBy ? nameOf(live.updatedBy, '') : '';
+  return `<details class="guide-entry task-attachment${live ? ' is-live' : ''}" data-attachment="note-${index}">
+    <summary>${ballSvg('poke', 16)}<span>${esc(shown.title || 'Notiz')}</span>${note.live ? '<span class="live-tag">✏️ freigegeben</span>' : '<span class="live-tag fixed">🔒 fest</span>'}</summary>
+    ${live ? `<small class="hint live-meta">Aktueller Stand · zuletzt bearbeitet ${esc(formatDateTime(live.updatedAt))} Uhr${who ? ` von ${esc(who)}` : ''}</small>` : note.live ? '<small class="hint live-meta">Freigegeben – du siehst die eingebettete Fassung, weil die Notiz nicht mit dir geteilt ist.</small>' : ''}
+    <section class="note-paper task-note" style="${esc(paperStyle(shown.paper))}"><div class="note-sheet">
+      <div class="note-text">${sanitizeNoteHtml(shown.content)}</div>
       <canvas class="note-canvas" aria-hidden="true"></canvas>
     </div></section>${cardPhotosHtml(kind, { id: m.id, hasPhotos: note.photoSource }, note.slot || index + 1)}
     <div class="note-jump-row">
-      <small class="hint">Hier kannst du nur abhaken – bearbeitet wird die Notiz selbst.</small>
-      ${source ? `<button type="button" class="btn small note-jump" data-note-jump="${esc(source)}">📝 Zur Notiz</button>` : '<small class="hint">Die Original-Notiz gibt es nicht mehr.</small>'}
+      <small class="hint">${live ? 'Abhaken ändert die Notiz selbst – bearbeiten kannst du sie in den Notizen.' : 'Hier kannst du nur abhaken – die Notiz bleibt, wie sie ist.'}</small>
+      ${source ? `<button type="button" class="btn small note-jump" data-note-jump="${esc(source)}">📝 Zur Notiz${live ? ' (bearbeiten)' : ''}</button>` : note.live ? '' : '<small class="hint">Die Original-Notiz ist für dich nicht verfügbar.</small>'}
     </div></details>`;
 }
 
 function bindAttachedNote(el, m, note, offset, saveCheck = null, canCheck = null) {
+  const live = liveNoteOf(note);
+  if (live) {
+    // Freigegeben: Häkchen gehören zur Notiz selbst – für alle gleich, die sie sehen
+    const canvasL = el.querySelector('canvas');
+    if (Array.isArray(live.drawing) && live.drawing.length) {
+      const width = 800;
+      const maxY = live.drawing.reduce((y, st) => (st.p || []).reduce((a, pt) => Math.max(a, pt[1]), y), 0);
+      canvasL.width = width; canvasL.height = Math.min(16000, Math.ceil(width * maxY) + 32);
+      live.drawing.forEach((st) => drawNoteStroke(canvasL.getContext('2d'), st, width));
+    } else canvasL.hidden = true;
+    el.querySelectorAll(CHECK_ITEM).forEach((li, position) => {
+      const check = document.createElement('button');
+      check.type = 'button'; check.className = 'task-check'; check.setAttribute('role', 'checkbox');
+      const checked = li.dataset.checked === 'true';
+      check.setAttribute('aria-checked', String(checked));
+      check.setAttribute('aria-label', li.textContent.trim() || 'Listenpunkt');
+      li.prepend(check);
+      li.addEventListener('click', async (event) => {
+        if (event.target.closest(CHECK_ITEM) !== li || check.disabled) return;
+        check.disabled = true;
+        try {
+          const t = document.createElement('template');
+          t.innerHTML = sanitizeNoteHtml(live.content);
+          const item = t.content.querySelectorAll(CHECK_ITEM)[position];
+          if (!item) throw new Error('Die Notiz wurde inzwischen geändert.');
+          if (checked) delete item.dataset.checked; else item.dataset.checked = 'true';
+          must(await sb.from('notes').update({ content: t.innerHTML }).eq('id', live.id));
+          await loadNotes();
+          if (m.id && state.messages.some((x) => x.id === m.id)) refreshMessageDetail(m.id);
+          document.querySelectorAll('.modal.ev-modal').forEach((x) => x.dispatchEvent(new Event('event-remote')));
+        } catch (error) { check.disabled = false; toast(error.message); }
+      });
+    });
+    return;
+  }
   const canvas = el.querySelector('canvas');
   if (Array.isArray(note.drawing) && note.drawing.length) {
     const strokes = note.drawing.filter((s) => Array.isArray(s?.p) && s.p.every((pt) => Array.isArray(pt) && pt.every(Number.isFinite)));
@@ -5466,7 +5564,7 @@ function openNoteEditor(id = null) {
      </header>
      <div class="note-editor">
        <input class="note-title" id="note-title" maxlength="120" placeholder="Überschrift" value="${esc(work.title)}">
-       <div class="note-meta"><span id="note-meta">${esc(metaHtml())}</span> · <span id="note-people">${peopleHtml()}</span></div>
+       <div class="note-meta"><span id="note-meta">${esc(metaHtml())}</span> · <span id="note-people">${peopleHtml()}</span>${noteId ? ' · <button type="button" class="link-btn" id="note-history">🕘 Verlauf</button>' : ''}</div>
        ${photoPickerHtml()}
        <div class="note-tools" role="toolbar" aria-label="Werkzeuge">
          <div class="seg" role="group" aria-label="Eingabe">
@@ -5626,6 +5724,14 @@ function openNoteEditor(id = null) {
           const element = node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement;
           return element?.closest('ul') || element?.children[selection.anchorOffset]?.closest('ul');
         };
+        const histBtn = $m('#note-history');
+        if (histBtn) histBtn.addEventListener('click', () => openNoteHistory(noteId, (v) => {
+          // wiederhergestellte Fassung in den Editor übernehmen
+          titleEl.value = v.title || ''; work.title = titleEl.value;
+          textEl.innerHTML = sanitizeNoteHtml(v.content || ''); work.content = textEl.innerHTML;
+          markDirty();
+          syncCheckBar();
+        }));
         // Leiste für abgehakte Listenpunkte: alle Haken entfernen oder Abgehaktes löschen
         const checkBar = document.createElement('div');
         checkBar.className = 'check-bar';
@@ -6929,8 +7035,21 @@ function openDossier(userId) {
  *  blau für Trainer, rosa für Trainerinnen
  * ---------------------------------------------------------------------- */
 
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.3.1';
 const CHANGELOG = [
+  {
+    version: '1.3.1', date: '2026-12-01', title: 'Notizen mit Gedächtnis',
+    intro: 'Eingebettete Notizen kannst du jetzt freigeben – und jede Notiz merkt sich ihre letzten Fassungen.',
+    items: [
+      'Beim Einbetten in Aufgaben und Erinnerungen: Regler „✏️ Zur Bearbeitung freigeben“',
+      'Freigegeben: alle sehen immer den aktuellen Stand, können abhaken und über „Zur Notiz“ bearbeiten',
+      'Fest (🔒): die Notiz bleibt, wie sie beim Einbetten war – nur abhaken',
+      'Notizen zeigen, wann und von wem sie zuletzt bearbeitet wurden',
+      'Neu: 🕘 Verlauf – die letzten zwei Fassungen ansehen und bei Bedarf wiederherstellen',
+      'Abhak-Listen: „Alle Haken entfernen“ und „Abgehakte löschen“ mit einem Tipp',
+      'Aufgaben: „Automatisch löschen“ steht von selbst auf der Deadline',
+    ],
+  },
   {
     version: '1.3.0', date: '2026-12-01', title: 'Willkommen im Dashboard!',
     intro: 'Aus START wird dein DASHBOARD – aufgeräumt wie nie: Vergangenes wandert in Bills PC, und die Pokémon-Überschriften strahlen wieder in voller Pracht.',

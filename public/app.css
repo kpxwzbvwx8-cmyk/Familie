@@ -2631,3 +2631,19 @@ html[data-privacy-pending] #privacy-screen {
 .note-jump-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 4px 2px; }
 .note-jump-row .hint { margin: 0; }
 .task-attachment > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+
+/* Eingebettete Notizen: freigegeben / fest */
+.live-tag { margin-left: auto; font-size: .72rem; padding: 0 8px; border-radius: 999px; color: #1d6b3a; background: color-mix(in srgb, #2e9e55 15%, var(--surface)); border: 1px solid color-mix(in srgb, #2e9e55 40%, transparent); white-space: nowrap; }
+.live-tag.fixed { color: var(--muted); background: var(--surface); border-color: var(--border); }
+.live-meta { display: block; margin: 4px 4px 6px; }
+.task-attachment.is-live { border-color: color-mix(in srgb, #2e9e55 50%, var(--border)); }
+.live-toggle span:first-child { font-weight: 700; }
+/* Notiz-Verlauf */
+.link-btn { border: 0; background: none; padding: 0; font: inherit; color: #3c5aa6; text-decoration: underline; cursor: pointer; }
+.hist { display: grid; gap: 10px; }
+.hist-row { display: grid; gap: 6px; padding: 10px 12px; border-radius: 12px; border: 2px solid var(--border); background: var(--surface); }
+.hist-row.current { border-color: #3c5aa6; background: color-mix(in srgb, #3c5aa6 7%, var(--surface)); }
+.hist-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; }
+.hist-head small { color: var(--muted); }
+.hist-text { margin: 0; color: var(--text); font-size: .92rem; overflow-wrap: anywhere; }
+.hist-row .btn { justify-self: start; }
