@@ -7273,8 +7273,16 @@ function openDossier(userId) {
  *  blau für Trainer, rosa für Trainerinnen
  * ---------------------------------------------------------------------- */
 
-const APP_VERSION = '1.3.4';
+const APP_VERSION = '1.3.5';
 const CHANGELOG = [
+  {
+    version: '1.3.5', date: '2026-12-01', title: 'Wiederholen ohne Ende',
+    items: [
+      'Wiederholungen laufen standardmäßig „♾️ ohne Ende“ – bis du sie löschst oder später ein Ende setzt',
+      'Wiederkehrende Erinnerungen: nur noch „Ab“ – kein verwirrendes „Bis“-Feld mehr',
+      'Wiederkehrende Termine: „Erstes Mal“ und „Ende (jeweils)“ – das Ende der Serie stellst du darunter ein',
+    ],
+  },
   {
     version: '1.3.4', date: '2026-12-01', title: 'Hinweise nach Wochentag',
     items: [
