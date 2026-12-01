@@ -5304,6 +5304,55 @@ function snapshotNote(note) {
   };
 }
 
+/** ⋯-Menü im Notiz-Editor */
+function openNoteMoreMenu({ hasId, history, make }) {
+  const items = [
+    { key: 'info', label: 'Info', icon: ballSvg('master', 30), cls: 'cm-info' },
+    { key: 'meldung', label: 'Aufgabe', icon: ballSvg('poke', 30), cls: 'cm-msg' },
+    { key: 'termin', label: 'Termin', icon: `<img src="${asset('img/menu/cal.png')}" alt="" class="cm-cal">`, cls: 'cm-event' },
+    { key: 'erinnerung', label: 'Erinnerung', icon: '<span class="cm-bell">🔔</span>', cls: 'cm-todo' },
+  ];
+  openModal(`<div class="modal-head"><h2>Notiz</h2><button class="icon-btn" data-close aria-label="Schließen">✕</button></div>
+    <div class="note-more">
+      <button type="button" class="note-more-hist" data-more="history"${hasId ? '' : ' disabled'}><span>🕘</span><span><b>Verlauf</b><small>${hasId ? 'Letzte Änderungen ansehen und wiederherstellen' : 'Erst nach dem Hochladen verfügbar'}</small></span></button>
+      <div class="note-more-title">Daraus machen</div>
+      <div class="note-more-grid">${items.map((it) => `<button type="button" class="cm-btn ${it.cls}" data-make="${it.key}"><span class="cm-icon">${it.icon}</span><span class="cm-text"><b>${it.label}</b></span></button>`).join('')}</div>
+      <p class="hint">Titel und Text werden übernommen. Bei Aufgabe und Erinnerung wird die Notiz fest eingebettet.</p>
+    </div>`, {
+    cls: 'note-more-modal',
+    onMount: (modal, close) => modal.addEventListener('click', (e) => {
+      const h = e.target.closest('[data-more="history"]');
+      if (h) { close(); history(); return; }
+      const m = e.target.closest('[data-make]');
+      if (m) { close(); make(m.dataset.make); }
+    }),
+  });
+}
+
+/** Aus einer Notiz eine Info, Aufgabe, einen Termin oder eine Erinnerung machen */
+function makeFromNote(note, kind) {
+  if (!note) return;
+  const text = noteText(note);
+  const fill = (sel) => {
+    const f = document.querySelector(sel);
+    if (!f) return null;
+    if (f.elements.title && !f.elements.title.value) f.elements.title.value = note.title || '';
+    if (f.elements.description && !f.elements.description.value) f.elements.description.value = text.slice(0, 3900);
+    return f;
+  };
+  const embed = (f, name, boxSel) => {
+    const i = f && f.querySelector(`input[name=${name}][value="${note.id}"]`);
+    if (!i) return;
+    i.checked = true; i.dispatchEvent(new Event('change', { bubbles: true }));
+    const box = boxSel ? f.querySelector(boxSel) : i.closest('details');
+    if (box) box.open = true;
+  };
+  if (kind === 'info') { openNewMessage('info'); fill('#msg-form'); }
+  else if (kind === 'meldung') { openNewMessage('normal'); embed(fill('#msg-form'), 'attachedNote', '#attach-note-box'); }
+  else if (kind === 'termin') { openEventForm({ day: startOfDay(new Date()) }); fill('#ev-form'); }
+  else if (kind === 'erinnerung') { openEventForm({ day: startOfDay(new Date()), kind: 'todo' }); embed(fill('#ev-form'), 'eventNote'); }
+}
+
 /** Verlauf einer Notiz: die letzten 2 Fassungen mit Zeit und Person – „Wiederherstellen“ übernimmt sie in den Editor */
 async function openNoteHistory(noteId, onRestore) {
   const r = await sb.from('note_versions').select('*').eq('note_id', noteId).order('saved_at', { ascending: false }).limit(2);
@@ -5653,11 +5702,12 @@ function openNoteEditor(id = null) {
        <button type="button" class="note-tb-btn" id="note-close" aria-label="Zurück">‹</button>
        <span class="note-tb-title">Notiz</span>
        <button type="button" class="note-tb-btn upload" id="note-upload">⬆️ Hochladen</button>
-       <button type="button" class="note-tb-btn notify" id="note-notify" disabled>🔔 Benachrichtigen</button>
+       <button type="button" class="note-tb-btn notify" id="note-notify" disabled aria-label="Benachrichtigen" title="Benachrichtigen">🔔</button>
+       <button type="button" class="note-tb-btn more" id="note-more" aria-label="Mehr: Verlauf und daraus machen">⋯</button>
      </header>
      <div class="note-editor">
        <input class="note-title" id="note-title" maxlength="120" placeholder="Überschrift" value="${esc(work.title)}">
-       <div class="note-meta"><span id="note-meta">${esc(metaHtml())}</span> · <span id="note-people">${peopleHtml()}</span>${noteId ? ' · <button type="button" class="link-btn" id="note-history">🕘 Verlauf</button>' : ''}</div>
+       <div class="note-meta"><span id="note-meta">${esc(metaHtml())}</span> · <span id="note-people">${peopleHtml()}</span></div>
        ${photoPickerHtml()}
        <div class="note-tools" role="toolbar" aria-label="Werkzeuge">
          <div class="seg" role="group" aria-label="Eingabe">
@@ -5670,6 +5720,8 @@ function openNoteEditor(id = null) {
            <button type="button" class="tool" data-cmd="underline" title="Unterstreichen"><u>U</u></button>
            <button type="button" class="tool" data-check-tool aria-label="Checkliste" title="Checkliste · Alt+Enter zum Abhaken" aria-pressed="false">☑</button>
            <button type="button" class="tool" data-cmd="insertUnorderedList" title="Aufzählung">•≡</button>
+           <button type="button" class="tool" data-uncheck-all title="Alle Haken entfernen" aria-label="Alle Haken entfernen" disabled>↺</button>
+           <button type="button" class="tool" data-delete-checked title="Abgehakte löschen" aria-label="Abgehakte löschen" disabled>🧹</button>
          </div>
          <div class="tool-group draw-tools" hidden>
            <button type="button" class="tool active" data-width="3" title="Dünn">✎</button>
@@ -5678,6 +5730,7 @@ function openNoteEditor(id = null) {
            <button type="button" class="tool" data-undo title="Rückgängig">↶</button>
          </div>
          <div class="tool-group">
+           <button type="button" class="tool" data-camera title="Bilder hinzufügen oder Foto aufnehmen" aria-label="Bilder">📷<span class="tool-badge" id="photo-badge" hidden></span></button>
            <button type="button" class="tool" data-paper title="Briefpapier">📄</button>
            ${mine ? '<button type="button" class="tool" data-invite title="Einladen">👥</button>' : ''}
            <button type="button" class="tool" data-delete title="${mine ? 'Löschen' : 'Verlassen'}">${mine ? '🗑️' : '🚪'}</button>
@@ -5749,17 +5802,36 @@ function openNoteEditor(id = null) {
         const markDirty = () => {
           dirty = true;
           uploaded = false;
-          btnNotify.textContent = '🔔 Benachrichtigen';
+          btnNotify.textContent = '🔔';
           syncButtons();
           clearTimeout(markDirty.t);
           markDirty.t = setTimeout(saveDraft, 400);
         };
 
         const notePhotos = (n) => n?.hasPhotos ? readCardPhotos('note', n.id) : [];
+        const photoBadge = () => {
+          const n = modal.querySelectorAll('.photo-thumbs .photo-thumb').length;
+          const badge = $m('#photo-badge');
+          badge.hidden = !n; badge.textContent = n;
+        };
         const photos = mountPhotoPicker(modal, draft?.photos ?? notePhotos(note), (values) => {
           work.photos = values;
           markDirty();
+          setTimeout(photoBadge, 50);
         });
+        setTimeout(photoBadge, 800);
+        // 📷 in der Werkzeugleiste: Bild auswählen oder Foto aufnehmen
+        const pickPhotos = async () => {
+          const choice = await dsChoose('Bilder zur Notiz:', [
+            { label: '🖼️ Bild auswählen', value: 'pick' },
+            { label: '📸 Foto aufnehmen', value: 'camera' },
+            { label: 'Abbrechen', value: null },
+          ]);
+          if (!choice) return;
+          const input = $m('.card-photo-picker input[type=file]');
+          if (choice === 'camera') input.setAttribute('capture', 'environment'); else input.removeAttribute('capture');
+          input.click();
+        };
         if (draft?.photos) work.photos = draft.photos;
 
         /* Zeichnen */
@@ -5853,43 +5925,43 @@ function openNoteEditor(id = null) {
           const element = node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement;
           return element?.closest('ul') || element?.children[selection.anchorOffset]?.closest('ul');
         };
-        const histBtn = $m('#note-history');
-        if (histBtn) histBtn.addEventListener('click', () => openNoteHistory(noteId, (v) => {
+        const showHistory = () => openNoteHistory(noteId, (v) => {
           // wiederhergestellte Fassung in den Editor übernehmen
           titleEl.value = v.title || ''; work.title = titleEl.value;
           textEl.innerHTML = sanitizeNoteHtml(v.content || ''); work.content = textEl.innerHTML;
           markDirty();
           syncCheckBar();
+        });
+        // ⋯ oben rechts: Verlauf und „Daraus machen“ (Reihenfolge wie auf dem Dashboard)
+        $m('#note-more').addEventListener('click', () => openNoteMoreMenu({
+          hasId: Boolean(noteId),
+          history: showHistory,
+          make: async (kind) => {
+            if (!noteId || dirty) { await dsSay('Lade die Notiz zuerst hoch – dann kann ich daraus etwas machen.'); return; }
+            finish();
+            makeFromNote(state.notes.find((n) => n.id === noteId), kind);
+          },
         }));
         // Leiste für abgehakte Listenpunkte: alle Haken entfernen oder Abgehaktes löschen
-        const checkBar = document.createElement('div');
-        checkBar.className = 'check-bar';
-        checkBar.hidden = true;
-        $m('.note-tools').after(checkBar);
+        // Abgehakte Punkte: ↺ alle Haken entfernen · 🧹 abgehakte löschen (Symbole in der Werkzeugleiste)
         const syncCheckBar = () => {
           const done = textEl.querySelectorAll(`${CHECK_ITEM}[data-checked="true"]`).length;
-          checkBar.hidden = !done;
-          if (done) checkBar.innerHTML = `<span class="cb-count">✓ ${done} abgehakt</span>
-            <button type="button" class="btn small" data-uncheck-all>↺ Alle Haken entfernen</button>
-            <button type="button" class="btn small danger" data-delete-checked>🗑️ Abgehakte löschen</button>`;
+          $m('[data-uncheck-all]').disabled = !done;
+          $m('[data-delete-checked]').disabled = !done;
+          $m('[data-delete-checked]').title = done ? `${done} abgehakte löschen` : 'Abgehakte löschen';
         };
-        checkBar.addEventListener('pointerdown', (e) => e.preventDefault());
-        checkBar.addEventListener('click', async (e) => {
-          if (e.target.closest('[data-uncheck-all]')) {
-            textEl.querySelectorAll(`${CHECK_ITEM}[data-checked="true"]`).forEach((li) => delete li.dataset.checked);
-          } else if (e.target.closest('[data-delete-checked]')) {
-            const items = textEl.querySelectorAll(`${CHECK_ITEM}[data-checked="true"]`);
+        const checkAction = async (kind) => {
+          const items = textEl.querySelectorAll(`${CHECK_ITEM}[data-checked="true"]`);
+          if (!items.length) return;
+          if (kind === 'uncheck') items.forEach((li) => delete li.dataset.checked);
+          else {
             if (!(await dsAsk(`${items.length} abgehakte${items.length === 1 ? 'n Punkt' : ' Punkte'} löschen?`, { yes: 'Löschen', danger: true }))) return;
-            items.forEach((li) => {
-              const list = li.parentElement;
-              li.remove();
-              if (list && !list.querySelector('li')) list.remove();
-            });
-          } else return;
+            items.forEach((li) => { const list = li.parentElement; li.remove(); if (list && !list.querySelector('li')) list.remove(); });
+          }
           work.content = textEl.innerHTML;
           markDirty();
           syncCheckBar();
-        });
+        };
         const toggleNoteItem = (item) => {
           item.dataset.checked = String(item.dataset.checked !== 'true');
           work.content = textEl.innerHTML;
@@ -5941,6 +6013,9 @@ function openNoteEditor(id = null) {
             if (mode === 'text') { document.execCommand('foreColor', false, color); work.content = textEl.innerHTML; markDirty(); }
             return;
           }
+          if (b.hasAttribute('data-uncheck-all')) { checkAction('uncheck'); return; }
+          if (b.hasAttribute('data-delete-checked')) { checkAction('delete'); return; }
+          if (b.hasAttribute('data-camera')) { pickPhotos(); return; }
           if (b.hasAttribute('data-check-tool')) {
             if (!textEl.contains(document.getSelection().anchorNode)) textEl.focus();
             let list = selectedList();
@@ -6097,7 +6172,7 @@ function openNoteEditor(id = null) {
           btnNotify.disabled = true;
           try {
             await invokeOrThrow({ action: 'note', noteId });
-            btnNotify.textContent = '✓ Benachrichtigt';
+            btnNotify.textContent = '✓🔔';
             uploaded = false;
             toast('🔔 Die anderen wurden benachrichtigt.');
           } catch (ex) {
@@ -7166,8 +7241,18 @@ function openDossier(userId) {
  *  blau für Trainer, rosa für Trainerinnen
  * ---------------------------------------------------------------------- */
 
-const APP_VERSION = '1.3.2';
+const APP_VERSION = '1.3.3';
 const CHANGELOG = [
+  {
+    version: '1.3.3', date: '2026-12-01', title: 'Aufgeräumter Notiz-Editor',
+    items: [
+      '⋯ oben rechts: Verlauf ansehen und daraus eine Info, Aufgabe, einen Termin oder eine Erinnerung machen',
+      'Titel und Text werden übernommen – bei Aufgabe und Erinnerung wird die Notiz direkt eingebettet',
+      '📷 in der Werkzeugleiste: Bild auswählen oder Foto aufnehmen',
+      '↺ und 🧹 in der Werkzeugleiste: alle Haken entfernen oder Abgehaktes löschen',
+      'Benachrichtigen ist jetzt ein 🔔 – oben ist mehr Platz',
+    ],
+  },
   {
     version: '1.3.2', date: '2026-12-01', title: 'Briefe in allen Farben',
     intro: 'Deine Notizen bekommen mehr Ansichten, ganze Briefpapier-Hintergründe – und fest eingebettete Listen lassen sich auf den neuesten Stand bringen.',

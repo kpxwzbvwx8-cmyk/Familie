@@ -2714,3 +2714,30 @@ html[data-privacy-pending] #privacy-screen {
 .note-letter:active { transform: scale(.99); }
 .note-refresh-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin: 6px 4px 0; padding: 8px 10px; border-radius: 10px; background: color-mix(in srgb, #2f80ed 10%, var(--surface)); border: 2px dashed color-mix(in srgb, #2f80ed 45%, transparent); }
 .note-refresh-row .hint { margin: 0; }
+
+/* ===================== Notiz-Editor aufgeräumt ===================== */
+.note-tb-btn.more { font-size: 1.4rem; line-height: 1; padding: 4px 12px 8px; margin-left: auto; }
+.note-topbar .note-tb-title { flex: 1; }
+/* Bilder: nur noch über 📷 in der Werkzeugleiste – darüber nur die Vorschau, wenn es Bilder gibt */
+.note-modal .card-photo-picker .photo-pick, .note-modal .card-photo-picker .photo-status { display: none; }
+.note-modal .card-photo-picker:not(:has(.photo-thumb)):not(:has(.photo-skip:not([hidden]))) { display: none; }
+.tool { position: relative; }
+.tool:disabled { opacity: .35; cursor: default; }
+.tool-badge { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px; background: #e3350d; color: #fff; font-size: .7rem; line-height: 18px; text-align: center; }
+.tool-badge[hidden] { display: none; }
+/* ⋯-Menü */
+.note-more { display: grid; gap: 12px; }
+.note-more-hist {
+  display: grid; grid-template-columns: 40px 1fr; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; text-align: left;
+  font: inherit; color: var(--text); cursor: pointer; border-radius: 14px; border: 2px solid #3c5aa6; background: color-mix(in srgb, #3c5aa6 8%, var(--surface));
+}
+.note-more-hist:disabled { opacity: .5; cursor: default; }
+.note-more-hist > span:first-child { font-size: 1.6rem; text-align: center; }
+.note-more-hist small { display: block; color: var(--muted); }
+.note-more-title { font-size: .85rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.note-more-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.note-more-grid .cm-btn { min-height: 64px; padding: 6px 12px; }
+.note-more-grid .cm-icon { width: 40px; height: 40px; }
+.note-topbar { gap: 6px; }
+.note-tb-btn.notify { padding: 8px 12px; font-size: 1.1rem; }
+.note-tb-title { min-width: 0; overflow: hidden; }
