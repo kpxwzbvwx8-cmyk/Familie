@@ -5484,16 +5484,35 @@ function renderNotes(view) {
     return;
   }
   const open = lsGet('familie.noteSections', { eigene: true, gemeinsam: true });
-  const own = state.notes.filter((n) => !isShared(n));
-  const shared = state.notes.filter(isShared);
+  const pref = { view: 'tiles', sort: 'recent', ...lsGet('familie.noteView', {}) };
+  const q = (state.noteQuery || '').toLowerCase();
+  const sorter = pref.sort === 'az'
+    ? (a, b) => (a.title || 'zzz').localeCompare(b.title || 'zzz', 'de')
+    : pref.sort === 'paper' ? (a, b) => a.paper.localeCompare(b.paper) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
+    : (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
+  const match = (n) => !q || (n.title || '').toLowerCase().includes(q) || noteText(n).toLowerCase().includes(q);
+  const own = state.notes.filter((n) => !isShared(n) && match(n)).sort(sorter);
+  const shared = state.notes.filter((n) => isShared(n) && match(n)).sort(sorter);
+  const cardFn = pref.view === 'list' ? noteRowHtml : pref.view === 'letters' ? noteLetterHtml : noteCardHtml;
+  const gridCls = pref.view === 'list' ? 'note-rows' : pref.view === 'letters' ? 'note-letters' : 'note-grid';
   const section = (key, title, list, empty) => `<section class="msg-section note-section${open[key] ? ' open' : ''}" data-sec="${key}">
     <button type="button" class="section-head" data-sec-toggle="${key}" aria-expanded="${Boolean(open[key])}">
       <span class="section-title">${title}</span><span class="section-count">${list.length}</span>
       <span class="section-chevron" aria-hidden="true">▾</span>
     </button>
-    ${open[key] ? (list.length ? `<div class="note-grid">${list.map(noteCardHtml).join('')}</div>` : `<p class="hint note-empty">${empty}</p>`) : ''}
+    ${open[key] ? (list.length ? `<div class="${gridCls}">${list.map(cardFn).join('')}</div>` : `<p class="hint note-empty">${q ? 'Nichts gefunden.' : empty}</p>`) : ''}
   </section>`;
+  const views = [['tiles', '▦', 'Kacheln'], ['list', '☰', 'Liste'], ['letters', '✉️', 'Briefe']];
   view.innerHTML = `<div class="notes">
+    <div class="note-bar">
+      <input class="note-search" type="search" placeholder="🔍 Notizen durchsuchen …" value="${esc(state.noteQuery || '')}" aria-label="Notizen durchsuchen">
+      <div class="note-views" role="radiogroup" aria-label="Ansicht">${views.map(([k, ico, l]) => `<button type="button" class="nv-btn${pref.view === k ? ' on' : ''}" data-note-view="${k}" role="radio" aria-checked="${pref.view === k}" title="${l}"><span>${ico}</span><small>${l}</small></button>`).join('')}</div>
+      <label class="note-sort"><span>Sortieren</span><select id="note-sort">
+        <option value="recent"${pref.sort === 'recent' ? ' selected' : ''}>Zuletzt bearbeitet</option>
+        <option value="az"${pref.sort === 'az' ? ' selected' : ''}>Titel A–Z</option>
+        <option value="paper"${pref.sort === 'paper' ? ' selected' : ''}>Briefpapier</option>
+      </select></label>
+    </div>
     ${section('eigene', 'Eigene Notizen', own, 'Noch keine eigenen Notizen. Tippe auf ＋.')}
     ${section('gemeinsam', 'Gemeinsame Notizen', shared, 'Lade in einer Notiz jemanden ein – dann erscheint sie hier.')}
   </div>`;
@@ -5504,6 +5523,39 @@ function renderNotes(view) {
     render();
   }));
   view.querySelectorAll('[data-note]').forEach((b) => b.addEventListener('click', () => openNoteEditor(b.dataset.note)));
+  view.querySelectorAll('[data-note-view]').forEach((b) => b.addEventListener('click', () => { lsSet('familie.noteView', { ...pref, view: b.dataset.noteView }); render(); }));
+  $('#note-sort', view).addEventListener('change', (e) => { lsSet('familie.noteView', { ...pref, sort: e.target.value }); render(); });
+  const search = $('.note-search', view);
+  search.addEventListener('input', () => {
+    state.noteQuery = search.value;
+    const pos = search.selectionStart;
+    render();
+    const again = $('.note-search');
+    if (again) { again.focus(); again.setSelectionRange(pos, pos); }
+  });
+}
+
+/** Ansicht „Liste“: schmale Zeile im Briefpapier */
+function noteRowHtml(n) {
+  const text = noteText(n);
+  const who = n.updatedBy ? userById(n.updatedBy) : null;
+  return `<button type="button" class="note-row" data-note="${esc(n.id)}" style="${esc(paperStyle(n.paper))}">
+    <span class="note-row-tab" aria-hidden="true"></span>
+    <span class="note-row-main"><b>${esc(n.title || 'Ohne Überschrift')}</b><small>${esc(text.slice(0, 90)) || (n.drawing.length ? '✏️ Zeichnung' : 'leer')}</small></span>
+    <span class="note-row-meta"><span data-rel="${esc(n.updatedAt)}">${esc(relative(n.updatedAt))}</span>${who ? `<small>${esc(who.firstName)}</small>` : ''}${isShared(n) ? '<small>👥</small>' : ''}</span>
+  </button>`;
+}
+/** Ansicht „Briefe“: großer Brief mit mehr Text */
+function noteLetterHtml(n) {
+  const text = noteText(n);
+  const who = n.updatedBy ? userById(n.updatedBy) : null;
+  return `<button type="button" class="note-letter" data-note="${esc(n.id)}" style="${esc(paperStyle(n.paper))}">
+    <span class="note-letter-sheet">
+      <span class="note-letter-head"><b>${esc(n.title || 'Ohne Überschrift')}</b>${isShared(n) ? '<small>👥 gemeinsam</small>' : ''}</span>
+      <span class="note-letter-text">${esc(text.slice(0, 420)) || (n.drawing.length ? '✏️ Zeichnung' : '<i>leer</i>')}</span>
+      <span class="note-card-meta"><span>✎ ${esc(formatDateTime(n.updatedAt))} Uhr${who ? ` · ${esc(who.firstName)}` : ''}</span></span>
+    </span>
+  </button>`;
 }
 
 function openNoteById(id) {
@@ -5603,8 +5655,44 @@ function openNoteEditor(id = null) {
       dismissible: false,
       onMount: (modal, close) => {
         const $m = (sel) => $(sel, modal);
+        // Ganzer Hintergrund im Briefpapier
+        const paintPaper = () => modal.setAttribute('style', paperStyle(work.paper));
+        paintPaper();
+        // Tastatur (iPhone): Editor auf den sichtbaren Bereich verkleinern und die Schreibstelle sichtbar halten
+        const vv = window.visualViewport;
+        const backdrop = modal.closest('.modal-backdrop');
+        const editorEl = $m('.note-editor');
+        const keepCaretVisible = () => {
+          const sel = document.getSelection();
+          if (!sel.rangeCount || !modal.contains(sel.anchorNode)) return;
+          let r = sel.getRangeAt(0).getBoundingClientRect();
+          if (!r.height) { const el = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement; r = el.getBoundingClientRect(); }
+          const box = editorEl.getBoundingClientRect();
+          const below = r.bottom - (box.bottom - 48);
+          const above = box.top + 60 - r.top;
+          if (below > 0) editorEl.scrollTop += below;
+          else if (above > 0) editorEl.scrollTop -= above;
+        };
+        const fitViewport = () => {
+          if (!vv || !modal.isConnected) return;
+          const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+          backdrop.style.top = `${vv.offsetTop}px`;
+          backdrop.style.height = `${vv.height}px`;
+          backdrop.style.bottom = 'auto';
+          modal.classList.toggle('kb-open', kb > 80);
+          requestAnimationFrame(keepCaretVisible);
+        };
+        if (vv) {
+          vv.addEventListener('resize', fitViewport);
+          vv.addEventListener('scroll', fitViewport);
+          new MutationObserver(() => { if (!modal.isConnected) { vv.removeEventListener('resize', fitViewport); vv.removeEventListener('scroll', fitViewport); } })
+            .observe($('#modal-root'), { childList: true });
+        }
         const titleEl = $m('#note-title');
         const textEl = $m('#note-text');
+        textEl.addEventListener('input', () => requestAnimationFrame(keepCaretVisible));
+        textEl.addEventListener('focus', () => setTimeout(keepCaretVisible, 350));
+        textEl.addEventListener('keyup', (e) => { if (e.key === 'Enter') keepCaretVisible(); });
         const sheet = $m('#note-sheet');
         const canvas = $m('#note-canvas');
         const ctx = canvas.getContext('2d');
@@ -5869,6 +5957,7 @@ function openNoteEditor(id = null) {
               if (!o) return;
               work.paper = o.dataset.key;
               $m('#note-paper').setAttribute('style', paperStyle(work.paper));
+              paintPaper();
               markDirty();
               close2();
             }),
@@ -5994,6 +6083,7 @@ function openNoteEditor(id = null) {
           titleEl.value = n.title;
           textEl.innerHTML = sanitizeNoteHtml(n.content);
           $m('#note-paper').setAttribute('style', paperStyle(n.paper));
+          modal.setAttribute('style', paperStyle(n.paper));
           $m('#note-meta').textContent = metaHtml();
           $m('#note-people').innerHTML = peopleHtml();
           sizeCanvas();

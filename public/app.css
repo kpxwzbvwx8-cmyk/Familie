@@ -2647,3 +2647,68 @@ html[data-privacy-pending] #privacy-screen {
 .hist-head small { color: var(--muted); }
 .hist-text { margin: 0; color: var(--text); font-size: .92rem; overflow-wrap: anywhere; }
 .hist-row .btn { justify-self: start; }
+
+/* ===================== Notizen: Briefpapier als ganzer Hintergrund ===================== */
+.modal.note-modal { background: var(--tile, none) 0 0 / 44px auto repeat, var(--frame, var(--bg)); }
+.note-modal .note-editor { padding-left: 14px; padding-right: 14px; }
+.note-modal .note-title {
+  color: #26262b; background: var(--sheet, var(--surface)); border-radius: 12px; padding: 8px 12px;
+  border: 0; border-bottom: 3px solid color-mix(in srgb, var(--frame, #888) 75%, #000); box-shadow: 0 2px 6px rgba(0,0,0,.12);
+}
+.note-modal .note-title:focus { border-bottom-color: #2f80ed; }
+.note-modal .note-meta {
+  color: #4b4a52; background: color-mix(in srgb, var(--sheet, #fff) 88%, transparent); border-radius: 10px; padding: 5px 10px;
+  justify-self: start; box-shadow: 0 1px 4px rgba(0,0,0,.08);
+}
+.note-modal .note-meta .link-btn { color: #2f5fb0; }
+.note-modal .card-photo-picker, .note-modal .check-bar { background: color-mix(in srgb, var(--sheet, #fff) 92%, transparent); }
+.note-modal .note-paper { padding: 0; background: none; box-shadow: none; }
+.note-modal .note-sheet { box-shadow: 0 4px 16px rgba(0,0,0,.18), inset 0 0 0 1px rgba(0,0,0,.08); }
+/* Tastatur offen: unten Platz lassen, damit die letzte Zeile über die Tastatur rutschen kann */
+.note-modal.kb-open .note-editor { padding-bottom: 38vh; }
+.note-modal.kb-open .note-tools { top: -12px; }
+
+/* ===================== Notizliste: Suche, Ansichten, Sortierung ===================== */
+.note-bar { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin: 0 0 14px; align-items: center; }
+.note-search { grid-column: 1 / -1; width: 100%; box-sizing: border-box; padding: 10px 14px; border-radius: 999px; font: inherit; border: 2px solid var(--border); background: var(--surface); color: var(--text); }
+.note-views { display: inline-flex; gap: 4px; padding: 3px; border-radius: 12px; background: var(--surface); border: 2px solid var(--border); }
+.nv-btn { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; border-radius: 9px; padding: 6px 10px; font: inherit; color: var(--text); cursor: pointer; }
+.nv-btn small { font-size: .82rem; }
+.nv-btn.on { background: #3c5aa6; color: #fff; box-shadow: 0 2px 0 #1f3c86; }
+.note-sort { display: inline-flex; align-items: center; gap: 6px; justify-self: end; font-size: .85rem; color: var(--muted); }
+.note-sort select { font: inherit; padding: 6px 8px; border-radius: 10px; border: 2px solid var(--border); background: var(--surface); color: var(--text); }
+@media (max-width: 420px) { .nv-btn small { display: none; } .nv-btn { padding: 6px 12px; font-size: 1.1rem; } }
+
+/* Kacheln: ganzes Kärtchen im Briefpapier */
+.note-card { padding: 9px; }
+.note-card-sheet { background: repeating-linear-gradient(color-mix(in srgb, var(--sheet) 92%, transparent) 0 23px, var(--line) 23px 24px) 0 6px; background-color: color-mix(in srgb, var(--sheet) 90%, transparent); }
+
+/* Liste */
+.note-rows { display: grid; gap: 8px; }
+.note-row {
+  display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; padding: 0 12px 0 0;
+  text-align: left; border: 0; cursor: pointer; font: inherit; color: #2a2a2e; border-radius: 12px; overflow: hidden; min-height: 58px;
+  background: var(--sheet); box-shadow: 0 2px 8px rgba(0,0,0,.12), inset 0 0 0 2px color-mix(in srgb, var(--frame) 60%, transparent);
+}
+.note-row-tab { align-self: stretch; background: var(--tile) 0 0 / 26px auto repeat, var(--frame); }
+.note-row-main { display: grid; min-width: 0; padding: 7px 0; }
+.note-row-main b { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.note-row-main small { color: #55545c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.note-row-meta { display: grid; justify-items: end; font-size: .78rem; color: #6b6a72; }
+.note-row:active { transform: scale(.99); }
+
+/* Briefe: groß, eine Spalte */
+.note-letters { display: grid; gap: 14px; }
+.note-letter {
+  display: block; width: 100%; text-align: left; border: 0; padding: 12px; border-radius: 16px; cursor: pointer; font: inherit; color: #2a2a2e;
+  background: var(--tile) 0 0 / 40px auto repeat, var(--frame); box-shadow: 0 4px 14px rgba(0,0,0,.16);
+}
+.note-letter-sheet {
+  display: grid; gap: 8px; padding: 12px 14px; border-radius: 10px; min-height: 140px;
+  background: repeating-linear-gradient(transparent 0 27px, var(--line) 27px 28px) 0 8px, var(--sheet);
+}
+.note-letter-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.note-letter-head b { font-size: 1.2rem; }
+.note-letter-head small { color: #6b6a72; white-space: nowrap; }
+.note-letter-text { line-height: 28px; white-space: pre-wrap; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; color: #3c3b43; }
+.note-letter:active { transform: scale(.99); }
