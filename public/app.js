@@ -2569,6 +2569,7 @@ function openNewMessage(preset = 'normal', saveInHandbook = false, edit = null) 
        <div class="toggle-row"><span>Automatisch löschen?</span>${helpBtn('autoDelete')}${switchToggle('autoDelete')}</div>
        <div class="field" id="auto-delete-box" hidden>
          <input name="deleteAt" type="datetime-local" min="${toLocalInput(now)}" aria-label="Automatisch löschen am">
+         <p class="hint" id="delete-follows" hidden>⏳ Gleich wie die Deadline – ändert sich mit, bis du selbst eine andere Zeit wählst.</p>
          ${quickChips('deleteAt')}
          <p class="hint">Die Nachricht verschwindet zu diesem Zeitpunkt für alle.</p>
        </div>
@@ -2646,6 +2647,7 @@ function openNewMessage(preset = 'normal', saveInHandbook = false, edit = null) 
             e.preventDefault();
             const field = form.elements[qbtn.closest('.time-chips').dataset.target];
             field.value = quickValue(field, qbtn.dataset.q);
+            field.dispatchEvent(new Event('input', { bubbles: true }));
             return;
           }
           const tbtn = e.target.closest('[data-time], [data-add]');
@@ -2697,11 +2699,29 @@ function openNewMessage(preset = 'normal', saveInHandbook = false, edit = null) 
         };
         exclusive.forEach((name) => form.elements[name].addEventListener('change', () => {
           if (form.elements[name].checked) exclusive.filter((n) => n !== name).forEach((n) => { form.elements[n].checked = false; });
-          if (name === 'autoDelete' && form.elements.autoDelete.checked && !form.elements.deleteAt.value) {
-            form.elements.deleteAt.value = quickValue(form.elements.deleteAt, 'tomorrow');
+          if (name === 'autoDelete' && form.elements.autoDelete.checked) {
+            // Mit Deadline: standardmäßig zur Deadline löschen – ohne Deadline wie bisher morgen
+            if (form.elements.hasDeadline.checked && form.elements.deadlineAt.value) { form.elements.deleteAt.value = form.elements.deadlineAt.value; deleteFollows = true; }
+            else if (!form.elements.deleteAt.value) form.elements.deleteAt.value = quickValue(form.elements.deleteAt, 'tomorrow');
           }
           syncBoxes();
+          syncDeleteHint();
         }));
+        // Löschzeitpunkt folgt der Deadline, bis man ihn selbst ändert
+        let deleteFollows = Boolean(edit && edit.deleteAt && edit.deadlineAt && edit.deleteAt === edit.deadlineAt);
+        const syncDeleteHint = () => {
+          const hint = $('#delete-follows', modal);
+          if (hint) hint.hidden = !(deleteFollows && form.elements.autoDelete.checked && form.elements.hasDeadline.checked);
+        };
+        const followDeadline = () => {
+          if (!form.elements.autoDelete.checked || !form.elements.hasDeadline.checked || !form.elements.deadlineAt.value) return;
+          if (deleteFollows || !form.elements.deleteAt.value) { form.elements.deleteAt.value = form.elements.deadlineAt.value; deleteFollows = true; }
+          syncDeleteHint();
+        };
+        form.elements.deadlineAt.addEventListener('input', followDeadline);
+        form.elements.deadlineAt.addEventListener('change', followDeadline);
+        form.elements.hasDeadline.addEventListener('change', () => setTimeout(followDeadline, 0));
+        form.elements.deleteAt.addEventListener('input', () => { deleteFollows = form.elements.deleteAt.value === form.elements.deadlineAt.value; syncDeleteHint(); });
         // ⚡ Sofort & offen: keine Zeiten, keine Fristen
         const syncOpen = () => {
           const on = Boolean(form.elements.openEnded && form.elements.openEnded.checked);
@@ -5265,18 +5285,31 @@ function snapshotNote(note) {
   const template = document.createElement('template');
   template.innerHTML = sanitizeNoteHtml(note.content);
   return {
-    attached_note: { title: note.title, content: template.innerHTML, paper: note.paper, drawing: note.drawing, ...(note.hasPhotos ? { photoSource: note.id } : {}) },
+    attached_note: { title: note.title, content: template.innerHTML, paper: note.paper, drawing: note.drawing, source: note.source || note.id, ...(note.hasPhotos ? { photoSource: note.id } : {}) },
     note_checks: [...template.content.querySelectorAll(CHECK_ITEM)].map((li) => li.dataset.checked === 'true'),
   };
 }
 
+/** Original-Notiz einer eingebetteten Kopie (neu: „source“; ältere: Foto-Quelle oder eindeutiger Titel) */
+function attachedNoteSource(note) {
+  const id = note.source || note.photoSource;
+  if (id) return state.notes.some((n) => n.id === id) ? id : null;
+  const same = state.notes.filter((n) => (n.title || '') === (note.title || '') && note.title);
+  return same.length === 1 ? same[0].id : null;
+}
+
 function attachedNoteHtml(m, note, index, kind = 'message') {
+  const source = attachedNoteSource(note);
   return `<details class="guide-entry task-attachment" data-attachment="note-${index}">
     <summary>${ballSvg('poke', 16)}<span>${esc(note.title || 'Notiz')}</span></summary>
     <section class="note-paper task-note" style="${esc(paperStyle(note.paper))}"><div class="note-sheet">
       <div class="note-text">${sanitizeNoteHtml(note.content)}</div>
       <canvas class="note-canvas" aria-hidden="true"></canvas>
-    </div></section>${cardPhotosHtml(kind, { id: m.id, hasPhotos: note.photoSource }, note.slot || index + 1)}</details>`;
+    </div></section>${cardPhotosHtml(kind, { id: m.id, hasPhotos: note.photoSource }, note.slot || index + 1)}
+    <div class="note-jump-row">
+      <small class="hint">Hier kannst du nur abhaken – bearbeitet wird die Notiz selbst.</small>
+      ${source ? `<button type="button" class="btn small note-jump" data-note-jump="${esc(source)}">📝 Zur Notiz</button>` : '<small class="hint">Die Original-Notiz gibt es nicht mehr.</small>'}
+    </div></details>`;
 }
 
 function bindAttachedNote(el, m, note, offset, saveCheck = null, canCheck = null) {
@@ -5593,11 +5626,42 @@ function openNoteEditor(id = null) {
           const element = node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement;
           return element?.closest('ul') || element?.children[selection.anchorOffset]?.closest('ul');
         };
+        // Leiste für abgehakte Listenpunkte: alle Haken entfernen oder Abgehaktes löschen
+        const checkBar = document.createElement('div');
+        checkBar.className = 'check-bar';
+        checkBar.hidden = true;
+        $m('.note-tools').after(checkBar);
+        const syncCheckBar = () => {
+          const done = textEl.querySelectorAll(`${CHECK_ITEM}[data-checked="true"]`).length;
+          checkBar.hidden = !done;
+          if (done) checkBar.innerHTML = `<span class="cb-count">✓ ${done} abgehakt</span>
+            <button type="button" class="btn small" data-uncheck-all>↺ Alle Haken entfernen</button>
+            <button type="button" class="btn small danger" data-delete-checked>🗑️ Abgehakte löschen</button>`;
+        };
+        checkBar.addEventListener('pointerdown', (e) => e.preventDefault());
+        checkBar.addEventListener('click', async (e) => {
+          if (e.target.closest('[data-uncheck-all]')) {
+            textEl.querySelectorAll(`${CHECK_ITEM}[data-checked="true"]`).forEach((li) => delete li.dataset.checked);
+          } else if (e.target.closest('[data-delete-checked]')) {
+            const items = textEl.querySelectorAll(`${CHECK_ITEM}[data-checked="true"]`);
+            if (!(await dsAsk(`${items.length} abgehakte${items.length === 1 ? 'n Punkt' : ' Punkte'} löschen?`, { yes: 'Löschen', danger: true }))) return;
+            items.forEach((li) => {
+              const list = li.parentElement;
+              li.remove();
+              if (list && !list.querySelector('li')) list.remove();
+            });
+          } else return;
+          work.content = textEl.innerHTML;
+          markDirty();
+          syncCheckBar();
+        });
         const toggleNoteItem = (item) => {
           item.dataset.checked = String(item.dataset.checked !== 'true');
           work.content = textEl.innerHTML;
           markDirty();
+          syncCheckBar();
         };
+        syncCheckBar();
         textEl.addEventListener('click', (event) => {
           const item = event.target.closest(CHECK_ITEM);
           if (mode === 'text' && item && event.clientX < item.getBoundingClientRect().left) toggleNoteItem(item);
@@ -5616,6 +5680,7 @@ function openNoteEditor(id = null) {
           }
           work.content = textEl.innerHTML;
           markDirty();
+          syncCheckBar();
           if (sheet.scrollHeight > canvas.clientHeight + 4) sizeCanvas();
         });
         textEl.addEventListener('paste', (e) => {
@@ -5655,6 +5720,7 @@ function openNoteEditor(id = null) {
               list.querySelectorAll(':scope > li').forEach((li) => delete li.dataset.checked);
               work.content = textEl.innerHTML;
               markDirty();
+              syncCheckBar();
             }
             return;
           }
@@ -7669,6 +7735,19 @@ async function startApp() {
     ] });
   }, 600);
 }
+
+/** Aus einer eingebetteten Notiz (Aufgabe/Erinnerung) zur Original-Notiz springen – dort ist Bearbeiten möglich */
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-note-jump]');
+  if (!b) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const id = b.dataset.noteJump;
+  document.querySelectorAll('#modal-root .modal-backdrop').forEach((x) => x.remove());
+  state.msgDetail = null;
+  setTab('notizen');
+  openNoteById(id);
+}, true);
 
 async function init() {
   $('#fab').addEventListener('click', () => (state.tab === 'notizen' ? openNoteEditor() : openCreateMenu()));

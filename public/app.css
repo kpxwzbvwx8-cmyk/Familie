@@ -2619,3 +2619,15 @@ html[data-privacy-pending] #privacy-screen {
 .start-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 12px; }
 .start-tools .filter-btn { justify-content: center; padding: 4px 8px; font-size: .88rem; min-width: 0; white-space: nowrap; }
 .topbar h1.long { font-size: clamp(1rem, 5.2vw, 1.35rem); letter-spacing: .03em; }
+
+/* Notiz-Editor: Leiste für abgehakte Punkte */
+.check-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 10px; margin: 6px 0;
+  border-radius: 12px; background: color-mix(in srgb, #215862 10%, var(--surface)); border: 2px dashed color-mix(in srgb, #215862 40%, transparent);
+}
+.check-bar[hidden] { display: none; }
+.cb-count { margin-right: auto; color: #215862; font-size: .9rem; }
+/* Eingebettete Notiz: nur abhaken – Knopf zur Original-Notiz */
+.note-jump-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 4px 2px; }
+.note-jump-row .hint { margin: 0; }
+.task-attachment > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; }
