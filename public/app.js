@@ -4525,7 +4525,7 @@ function repeatFieldHtml(rec) {
       <select name="repU" class="rem-sel">${[['day', 'Tage'], ['week', 'Wochen'], ['month', 'Monate']].map(([k, l]) => `<option value="${k}"${rec && rec.u === k ? ' selected' : ''}>${l}</option>`).join('')}</select>
     </div>
     <div class="rep-end"${p === 'none' ? ' hidden' : ''}>
-      <select name="repEnd" class="rem-sel"><option value="never"${rec && rec.until ? '' : ' selected'}>Endet nie</option><option value="until"${rec && rec.until ? ' selected' : ''}>Endet am …</option></select>
+      <select name="repEnd" class="rem-sel"><option value="never"${rec && rec.until ? '' : ' selected'}>♾️ Ohne Ende – läuft, bis du es löschst</option><option value="until"${rec && rec.until ? ' selected' : ''}>📅 Endet am …</option></select>
       <input type="date" name="repUntil" class="dt"${rec && rec.until ? ` value="${rec.until}"` : ' hidden'}>
     </div>
   </div>`;
@@ -4617,8 +4617,8 @@ function openEventForm({ day = null, event = null, kind = null, hour = null, sco
        <div class="toggle-row"${todo || alarm ? ' hidden' : ''}><span>Ganztägig</span>${switchToggle('allDay', allDay)}</div>
        ${todo ? '<p class="hint tight">🔔 Erinnerungen gelten für den ganzen Tag. Wann du erinnert wirst, stellst du unten beim Hinweis ein – eine Uhrzeit kannst du auch in Titel oder Beschreibung schreiben.</p>' : ''}
        <div class="ev-times">
-         <label class="field"><span>${alarm ? 'Weckzeit' : todo ? 'Am / ab' : 'Beginn'}</span><input name="start" class="dt" type="${allDay ? 'date' : 'datetime-local'}" value="${allDay ? toDateInput(start) : toLocalInput(start)}"></label>
-         <label class="field"${alarm ? ' hidden' : ''}><span>${todo ? 'Bis' : 'Ende'}</span><input name="end" class="dt" type="${allDay ? 'date' : 'datetime-local'}" value="${allDay ? toDateInput(end) : toLocalInput(end)}"></label>
+         <label class="field"><span id="ev-start-label">${alarm ? 'Weckzeit' : todo ? 'Am / ab' : 'Beginn'}</span><input name="start" class="dt" type="${allDay ? 'date' : 'datetime-local'}" value="${allDay ? toDateInput(start) : toLocalInput(start)}"></label>
+         <label class="field" id="ev-end-field"${alarm ? ' hidden' : ''}><span id="ev-end-label">${todo ? 'Bis' : 'Ende'}</span><input name="end" class="dt" type="${allDay ? 'date' : 'datetime-local'}" value="${allDay ? toDateInput(end) : toLocalInput(end)}"></label>
        </div>
        ${repeatFieldHtml(rec)}
        ${todo ? `<details class="attachment-picker">
@@ -4690,12 +4690,22 @@ function openEventForm({ day = null, event = null, kind = null, hour = null, sco
           $('.rep-custom', modal).hidden = v !== 'custom';
           $('.rep-end', modal).hidden = v === 'none';
           form.elements.repUntil.hidden = form.elements.repEnd.value !== 'until';
+          // Wiederholung: „Bis/Ende“ gilt nur für das einzelne Vorkommen – das Ende der Serie steht unten
+          const recurring = v !== 'none';
+          if (!alarm) {
+            $('#ev-start-label', modal).textContent = recurring ? (todo ? 'Ab' : 'Erstes Mal') : (todo ? 'Am / ab' : 'Beginn');
+            $('#ev-end-label', modal).textContent = recurring ? (todo ? 'Bis (jeweils)' : 'Ende (jeweils)') : (todo ? 'Bis' : 'Ende');
+            if (todo) $('#ev-end-field', modal).hidden = recurring;
+            if (todo && recurring) form.elements.end.value = form.elements.start.value;
+          }
           if (!form.elements.repUntil.hidden && !form.elements.repUntil.value) {
             const s = readStart() || base;
             form.elements.repUntil.value = toDateInput(new Date(s.getFullYear(), s.getMonth() + 3, s.getDate()));
           }
         };
         form.elements.rep.addEventListener('change', () => { syncRepeat(); syncRows(); });
+        form.elements.start.addEventListener('change', () => { if (todo && form.elements.rep.value !== 'none') form.elements.end.value = form.elements.start.value; });
+        syncRepeat();
         form.querySelectorAll('[name=weekday]').forEach((i) => i.addEventListener('change', syncRows));
         form.elements.repEnd.addEventListener('change', syncRepeat);
         form.elements.allDay.addEventListener('change', () => {
