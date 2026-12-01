@@ -2352,12 +2352,12 @@ function renderAustausch(view) {
     if (cal.length) {
       const k = `${key}|cal`, open = foldOpen(k);
       parts.push(`<div class="kind-group${open ? '' : ' folded'}">${subHead(k, `<img src="${asset('img/menu/cal.png')}" alt="">`, 'Kalender', cal.length, 'kh-cal', open)}${open
-        ? minisHtml(cal.filter((x) => x.kind === 'mini').sort(byTime)) + cal.filter((x) => x.kind === 'card').sort(byTime).map(cardHtml).join('') : ''}</div>`);
+        ? cal.filter((x) => x.kind === 'card').sort(byTime).map(cardHtml).join('') + minisHtml(cal.filter((x) => x.kind === 'mini').sort(byTime)) : ''}</div>`);
     }
     if (tasks.length) {
       const k = `${key}|task`, open = foldOpen(k);
       parts.push(`<div class="kind-group${open ? '' : ' folded'}">${subHead(k, ballSvg('poke', 18), 'Aufgaben &amp; Infos', tasks.length, 'kh-task', open)}${open
-        ? minisHtml(tasks.filter((x) => x.kind === 'mini').sort(byTime)) + tasks.filter((x) => x.kind === 'card').sort(byUrgency).map(cardHtml).join('') : ''}</div>`);
+        ? tasks.filter((x) => x.kind === 'card').sort(byUrgency).map(cardHtml).join('') + minisHtml(tasks.filter((x) => x.kind === 'mini').sort(byTime)) : ''}</div>`);
     }
     return parts.join('');
   };
@@ -2388,7 +2388,7 @@ function renderAustausch(view) {
       if (open) {
         const general = items.filter((x) => x.general);
         const rest = items.filter((x) => !x.general);
-        body = general.length ? `<div class="mini-rows">${general.sort(byTime).map((x) => x.html).join('')}</div>` : '';
+        body = '';
         if (f.sort === 'person' && sec.key !== 'auslaufend') {
           const groups = order.map((k) => [k, rest.filter((x) => groupKey(x) === k)]).filter(([, g]) => g.length);
           body += groups.map(([k, g]) => {
@@ -2396,6 +2396,8 @@ function renderAustausch(view) {
             return `<div class="person-group${po ? '' : ' folded'}">${groupHead(k, fk, po, g.length)}${po ? block(g, fk) : ''}</div>`;
           }).join('');
         } else body += block(rest, sec.key);
+        // Feiertage & HSV als kleine Liste unter dem Wichtigen
+        if (general.length) body += `<div class="mini-rows general-rows">${general.sort(byTime).map((x) => x.html).join('')}</div>`;
       }
       const urgent = sec.key === 'auslaufend';
       return `<section class="msg-section${open ? ' open' : ''}${urgent ? ' sec-expiry' : ''}" data-section="${sec.key}">
@@ -4621,7 +4623,7 @@ function openEventForm({ day = null, event = null, kind = null, hour = null, sco
          <label class="field" id="ev-end-field"${alarm ? ' hidden' : ''}><span id="ev-end-label">${todo ? 'Bis' : 'Ende'}</span><input name="end" class="dt" type="${allDay ? 'date' : 'datetime-local'}" value="${allDay ? toDateInput(end) : toLocalInput(end)}"></label>
        </div>
        ${repeatFieldHtml(rec)}
-       ${todo ? `<details class="attachment-picker">
+       ${!alarm ? `<details class="attachment-picker">
          <summary>Notizen einbetten</summary>
          <div class="toggle-row live-toggle"><span>✏️ Zur Bearbeitung freigeben</span>${switchToggle('eventNotesLive', Boolean(ev?.attachedNotes?.some((n) => n.live)))}</div>
          <p class="hint">An: alle sehen den aktuellen Stand und können die Notiz bearbeiten – Häkchen gelten dann für die Notiz selbst. Aus: die Notiz wird fest eingebettet, und bei jeder Wiederholung beginnt eine neue Checkliste.</p>
@@ -4855,7 +4857,7 @@ function openEventForm({ day = null, event = null, kind = null, hour = null, sco
             const targetId = split ? null : ev?.id || null;
             const row = must(await sb.rpc('save_event_with_notes', {
               p_notes_revision: ev?.notesRevision || 0,
-              p_notes: todo ? [
+              p_notes: !alarm ? [
                 ...[...form.querySelectorAll('[name=keepEventNote]:checked')].map(input => ({ keep: input.value, live: Boolean(form.elements.eventNotesLive?.checked) })),
                 ...[...form.querySelectorAll('[name=eventNote]:checked')].map(input => {
                   const note = state.notes.find(n => n.id === input.value);
@@ -4870,10 +4872,10 @@ function openEventForm({ day = null, event = null, kind = null, hour = null, sco
               p_kind: todo ? 'todo' : 'event', p_assignees: todo ? assignees : [], p_recurrence: recurrence,
             }));
             const saved = mapEvent(row);
-            if (todo && form.elements.eventNotesLive?.checked) {
+            if (!alarm && form.elements.eventNotesLive?.checked) {
               const ids = [...form.querySelectorAll('[name=eventNote]:checked')].map((i) => i.value)
                 .concat((saved.attachedNotes || []).map((n) => n.source).filter(Boolean));
-              if (ids.length) await shareLiveNotes([...new Set(ids)], [state.me.id, ...assignees]);
+              if (ids.length) await shareLiveNotes([...new Set(ids)], [state.me.id, ...(todo ? assignees : invitees)]);
             }
             if (info && state.me && !readOf(info)) { await markInfo(info); }
             await loadEvents().catch(() => {});
@@ -5001,7 +5003,7 @@ function openEventDetail(id, occ = null) {
             }));
             await loadEvents();
             refresh();
-          }, todoResponsible(cur) && !doneInfo(cur));
+          }, isTodo(cur) ? todoResponsible(cur) && !doneInfo(cur) : cur.ownerId === state.me.id || myInvite(cur)?.status === 'accepted');
         });
         const edit = $('#ev-edit', modal);
         if (edit) edit.addEventListener('click', () => editEventFlow(cur, close));
@@ -5442,11 +5444,11 @@ function noteOutdated(note, sourceId) {
   return snap.content !== note.content || (snap.title || '') !== (note.title || '');
 }
 /** Feste Einbettung erneuern: neuer Inhalt, Häkchen bleiben bei gleichen Punkten erhalten */
-async function refreshMessageNote(m, index) {
+async function refreshMessageNote(m, index, silent = false) {
   const old = m.attachedNotes[index];
   const src = state.notes.find((n) => n.id === attachedNoteSource(old));
-  if (!src) { toast('Die Original-Notiz ist nicht mehr verfügbar.'); return; }
-  if (!(await dsAsk('Die eingebettete Notiz durch den aktuellen Stand ersetzen? Häkchen bei gleichen Punkten bleiben erhalten.', { yes: 'Aktualisieren' }))) return;
+  if (!src) { if (!silent) toast('Die Original-Notiz ist nicht mehr verfügbar.'); return; }
+  if (!silent && !(await dsAsk('Die eingebettete Notiz durch den aktuellen Stand ersetzen? Häkchen bei gleichen Punkten bleiben erhalten.', { yes: 'Aktualisieren' }))) return;
   const items = (html) => { const t = document.createElement('template'); t.innerHTML = sanitizeNoteHtml(html || ''); return [...t.content.querySelectorAll(CHECK_ITEM)].map((li) => li.textContent.trim()); };
   const offset = m.attachedNotes.slice(0, index).reduce((n, x) => n + snapCheckCount(x), 0);
   const oldItems = items(old.content);
@@ -5465,8 +5467,32 @@ async function refreshMessageNote(m, index) {
     const row = must(await sb.rpc('refresh_message_note', { p_message: m.id, p_revision: m.editRevision, p_index: index, p_note: note, p_checks: checks }));
     upsertMessage(mapMessage(row));
     refreshMessageDetail(m.id);
-    toast('🔄 Notiz aktualisiert – abhaken geht weiterhin, bearbeiten nicht.');
-  } catch (e) { toast(e.message); }
+    if (!silent) toast('🔄 Notiz aktualisiert – abhaken geht weiterhin, bearbeiten nicht.');
+    return true;
+  } catch (e) { if (!silent) toast(e.message); return false; }
+}
+
+/** Nach dem Hochladen einer Notiz: alle festen Einbettungen (Aufgaben, Termine, Erinnerungen) nachziehen */
+async function syncFixedEmbeds(noteId) {
+  let n = 0;
+  for (const m of state.messages) {
+    for (let i = 0; i < m.attachedNotes.length; i++) {
+      const cur = state.messages.find((x) => x.id === m.id);
+      const note = cur.attachedNotes[i];
+      if (note.live || attachedNoteSource(note) !== noteId || !noteOutdated(note, noteId)) continue;
+      if (await refreshMessageNote(cur, i, true)) n++;
+    }
+  }
+  const src = state.notes.find((x) => x.id === noteId);
+  for (const ev of state.events || []) {
+    for (const note of ev.attachedNotes || []) {
+      if (note.live || attachedNoteSource(note) !== noteId || !src || !noteOutdated(note, noteId)) continue;
+      const snap = snapshotNote(src);
+      const r = await sb.rpc('refresh_event_note', { p_event: ev.id, p_attachment: note.id, p_title: snap.attached_note.title, p_content: snap.attached_note.content, p_check_count: snap.note_checks.length });
+      if (!r.error) n++;
+    }
+  }
+  if (n) { await loadEvents().catch(() => {}); toast(`🔄 ${n} eingebettete Notiz${n === 1 ? '' : 'en'} aktualisiert.`); }
 }
 
 /** Original-Notiz einer eingebetteten Kopie (neu: „source“; ältere: Foto-Quelle oder eindeutiger Titel) */
@@ -5492,8 +5518,9 @@ function attachedNoteHtml(m, note, index, kind = 'message') {
     ${kind === 'message' && !note.live && source && state.me && m.authorId === state.me.id && noteOutdated(note, source)
       ? `<div class="note-refresh-row"><small class="hint">📝 Die Original-Notiz wurde geändert.</small><button type="button" class="btn small primary" data-note-refresh="${index}">🔄 Auf neuesten Stand bringen</button></div>` : ''}
     <div class="note-jump-row">
-      <small class="hint">${live ? 'Abhaken ändert die Notiz selbst – bearbeiten kannst du sie in den Notizen.' : 'Hier kannst du nur abhaken – die Notiz bleibt, wie sie ist.'}</small>
-      ${source ? `<button type="button" class="btn small note-jump" data-note-jump="${esc(source)}">📝 Zur Notiz${live ? ' (bearbeiten)' : ''}</button>` : note.live ? '' : '<small class="hint">Die Original-Notiz ist für dich nicht verfügbar.</small>'}
+      <small class="hint">${live ? 'Freigegeben: Was du hier schreibst oder abhakst, ändert die Notiz selbst.' : 'Hier kannst du nur abhaken. Ändert jemand die Original-Notiz, wird sie hier automatisch nachgezogen.'}</small>
+      ${live ? '<button type="button" class="btn small primary note-write" data-note-write>✏️ Hier schreiben</button>' : ''}
+      ${source ? `<button type="button" class="btn small note-jump" data-note-jump="${esc(source)}">📝 Zur Notiz</button>` : note.live ? '' : '<small class="hint">Die Original-Notiz ist für dich nicht verfügbar.</small>'}
     </div></details>`;
 }
 
@@ -5508,6 +5535,29 @@ function bindAttachedNote(el, m, note, offset, saveCheck = null, canCheck = null
       canvasL.width = width; canvasL.height = Math.min(16000, Math.ceil(width * maxY) + 32);
       live.drawing.forEach((st) => drawNoteStroke(canvasL.getContext('2d'), st, width));
     } else canvasL.hidden = true;
+    // ✏️ Hier schreiben: Text direkt in der Aufgabe/Erinnerung/im Termin bearbeiten → speichert in die Notiz
+    const details = el.closest('.task-attachment');
+    const writeBtn = details && details.querySelector('[data-note-write]');
+    const textBox = el.querySelector('.note-text');
+    if (writeBtn && textBox) writeBtn.addEventListener('click', async () => {
+      if (!textBox.isContentEditable) {
+        textBox.querySelectorAll('.task-check').forEach((c) => c.remove());
+        textBox.contentEditable = 'true';
+        textBox.classList.add('inline-edit');
+        textBox.focus();
+        writeBtn.textContent = '💾 Speichern';
+        return;
+      }
+      writeBtn.disabled = true;
+      try {
+        must(await sb.from('notes').update({ content: sanitizeNoteHtml(textBox.innerHTML) }).eq('id', live.id));
+        await loadNotes();
+        toast('💾 In der Notiz gespeichert.');
+        if (m.id && state.messages.some((x) => x.id === m.id)) refreshMessageDetail(m.id);
+        document.querySelectorAll('.modal.ev-modal').forEach((x) => x.dispatchEvent(new Event('event-remote')));
+        syncFixedEmbeds(live.id);
+      } catch (e) { toast(e.message); writeBtn.disabled = false; }
+    });
     el.querySelectorAll(CHECK_ITEM).forEach((li, position) => {
       const check = document.createElement('button');
       check.type = 'button'; check.className = 'task-check'; check.setAttribute('role', 'checkbox');
@@ -5516,7 +5566,7 @@ function bindAttachedNote(el, m, note, offset, saveCheck = null, canCheck = null
       check.setAttribute('aria-label', li.textContent.trim() || 'Listenpunkt');
       li.prepend(check);
       li.addEventListener('click', async (event) => {
-        if (event.target.closest(CHECK_ITEM) !== li || check.disabled) return;
+        if (event.target.closest(CHECK_ITEM) !== li || check.disabled || textBox?.isContentEditable) return;
         check.disabled = true;
         try {
           const t = document.createElement('template');
@@ -6193,6 +6243,7 @@ function openNoteEditor(id = null) {
             syncButtons();
             catchAnimation('Hochgeladen!');
             if (isShared(n) || !mine) toast('Jetzt kannst du die anderen benachrichtigen.');
+            syncFixedEmbeds(n.id);
           } catch (ex) {
             toast(ex.message);
             dirty = true;

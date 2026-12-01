@@ -2748,3 +2748,5 @@ html[data-privacy-pending] #privacy-screen {
 .rem-wd-day span { display: inline-block; min-width: 30px; padding: 3px 7px; text-align: center; border-radius: 999px; border: 2px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
 .rem-wd-day input:checked + span { background: #3c5aa6; border-color: #1f3c86; color: #fff; }
 .rem-row .rem-wd { grid-column: 1 / -1; }
+.note-text.inline-edit { outline: 3px dashed #2e9e55; outline-offset: -3px; border-radius: 6px; background-color: color-mix(in srgb, #2e9e55 5%, transparent); }
+.msg-list .mini-rows { margin-top: 2px; } .general-rows { margin-top: 6px !important; }
