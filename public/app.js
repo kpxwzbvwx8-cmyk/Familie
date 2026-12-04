@@ -3154,16 +3154,18 @@ function renderTeam(view) {
  * Das Ei im Familien-Team
  * ---------------------------------------------------------------------- */
 
-// Die vier Stufen der „Ei-Uhr“ aus dem Spiel (Gen. III/IV), auf die Schwangerschaft gelegt:
-//  bis 27+6 SSW  → „wird noch lange dauern“          (Spiel: > 40 Ei-Zyklen übrig)
-//  ab 28+0 SSW   → „scheint noch nicht so weit“      (3. Trimester;   11–40 Zyklen)
-//  ab 37+0 SSW   → „bewegt sich ab und zu“           (ab termingerecht; 6–10 Zyklen)
-//  ab 39+0 SSW   → „Geräusche … schlüpft bald!“      (letzte Woche;   ≤ 5 Zyklen)
+// Die vier Stufen der „Ei-Uhr“ aus dem Spiel (Gen. III/IV), auf die Schwangerschaft gelegt.
+// Bewusst früh angesetzt, weil Kinder auch vor dem ET kommen können – die letzte Stufe
+// soll schon stehen, bevor es ernst wird:
+//  bis 23+6 SSW  → „wird noch lange dauern“
+//  ab 24+0 SSW   → „scheint noch nicht so weit“      (ab Lebensfähigkeit)
+//  ab 32+0 SSW   → „bewegt sich ab und zu“           (ab „spätem Frühchen“)
+//  ab 36+0 SSW   → „Geräusche … schlüpft bald!“      (kurz vor termingerecht)
 const EGG_STAGES = [
   { week: 0, text: 'Es sieht so aus, als würde es noch sehr lange dauern, bis dieses Ei schlüpft.' },
-  { week: 28, text: 'Was wohl daraus schlüpfen wird? Es scheint noch nicht kurz vorm Schlüpfen zu sein.' },
-  { week: 37, text: 'Es bewegt sich ab und zu. Vielleicht schlüpft es bald.' },
-  { week: 39, text: 'Aus dem Inneren sind Geräusche zu hören! Es schlüpft bald!' },
+  { week: 24, text: 'Was wohl daraus schlüpfen wird? Es scheint noch nicht kurz vorm Schlüpfen zu sein.' },
+  { week: 32, text: 'Es bewegt sich ab und zu. Vielleicht schlüpft es bald.' },
+  { week: 36, text: 'Aus dem Inneren sind Geräusche zu hören! Es schlüpft bald!' },
 ];
 
 function eggInfo(now = new Date()) {
