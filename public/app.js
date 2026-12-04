@@ -3074,7 +3074,7 @@ function partySlotHtml(entry, i) {
     ${gender ? `<span class="party-gender">${genderSvg(gender)}</span>` : ''}
     ${xp ? `<span class="party-bar"><span class="party-bar-tag">XP</span><span class="party-bar-track"><span class="party-bar-fill" style="width:${pct.toFixed(1)}%"></span></span></span>
     <span class="party-lv">Lv.${xp.level}</span>
-    <span class="party-xp">${xp.xp} /${xp.total}</span>` : kind !== 'egg' ? '' : `<span class="party-egg-hint">SSW ${esc(eggInfo().ssw)} · ${eggInfo().remaining} T</span>`}
+    <span class="party-xp">${xp.xp} /${xp.total}</span>` : kind !== 'egg' ? '' : `<span class="party-egg-hint">SSW ${esc(eggInfo().ssw)} · ${eggInfo().remaining > 0 ? `${eggInfo().remaining} T` : 'bald!'}</span>`}
   </button>`;
 }
 
@@ -3083,7 +3083,7 @@ function renderParty() {
   const entries = [
     ...users.map((u) => ({ kind: 'user', id: u.id, name: u.firstName.toUpperCase(), gender: u.gender, sprite: figureSrc(u), birthday: u.birthday, selected: state.me && u.id === state.me.id })),
     ...state.teamPokemon.map((p) => ({ kind: 'pokemon', id: p.id, name: p.firstName.toUpperCase(), gender: p.gender, sprite: p.sprite, birthday: p.birthday })),
-    ...(state.teamEgg ? [{ kind: 'egg', id: 'egg', name: 'EI', sprite: asset('img/egg.png') }] : []),
+    ...(state.teamEgg ? [{ kind: 'egg', id: 'egg', name: 'EI', gender: 'w', sprite: asset('img/egg.png') }] : []),
   ];
   return `<div class="party">
     <div class="party-grid">${entries.map(partySlotHtml).join('')}</div>
@@ -3186,7 +3186,7 @@ function eggTileHtml() {
   const e = eggInfo();
   return `<button class="team-tile egg-tile" data-egg>
     <span class="avatar"><img class="sprite" src="${asset('img/egg.png')}" alt=""></span>
-    <span class="name">${esc(state.teamEgg.name)}</span>
+    <span class="name">${esc(state.teamEgg.name)} ${genderSvg('w')}</span>
     <span class="meta">SSW ${esc(e.ssw)} · ${e.remaining > 0 ? `${e.remaining} T` : 'bald!'}</span>
   </button>`;
 }
@@ -3199,7 +3199,7 @@ function openEggMemo() {
        <div class="memo-head">TRAINER-MEMO</div>
        <div class="memo-body">
          <div class="memo-left">
-           <div class="memo-name"><span class="ball"></span>Ei</div>
+           <div class="memo-name"><span class="ball"></span>Ei ${genderSvg('w')}</div>
            <div class="memo-egg"><img class="sprite" src="${asset('img/egg.png')}" alt="Ei"></div>
            <div class="memo-item"><span>Name</span><b>${esc(state.teamEgg.name)}</b></div>
          </div>

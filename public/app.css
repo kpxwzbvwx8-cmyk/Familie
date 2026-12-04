@@ -442,7 +442,8 @@ fieldset.field { border: 0; padding: 0; margin: 0; }
   --c: #9ccd83; --c-light: #fff6de;
   color: #2d3b22; text-shadow: none;
 }
-.egg-tile .avatar { background: #fff; border-color: #9ccd83; overflow: hidden; }
+.egg-tile .avatar { background: #fff; border-color: #9ccd83; overflow: hidden; box-shadow: 0 0 0 3px rgba(240, 140, 175, .35); }
+.egg-tile { background: radial-gradient(circle at 88% 14%, rgba(255, 182, 206, .55), transparent 42%), linear-gradient(150deg, var(--c-light), var(--c) 75%); }
 .egg-tile .avatar .sprite { height: 30px; width: auto; }
 
 .memo {
