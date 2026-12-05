@@ -3613,8 +3613,12 @@ let alarmGain;
 function enableAlarmAudio() {
   const Audio = window.AudioContext || window.webkitAudioContext;
   if (!Audio) return;
-  if (!alarmAudio) alarmAudio = new Audio();
-  if (alarmAudio.state !== 'running') alarmAudio.resume().catch(() => {});
+  if (!alarmAudio) {
+    alarmAudio = new Audio();
+    // iOS schaltet Web-Audio erst frei, wenn innerhalb eines Antippens etwas abgespielt wird
+    try { const src = alarmAudio.createBufferSource(); src.buffer = alarmAudio.createBuffer(1, 1, 22050); src.connect(alarmAudio.destination); src.start(0); } catch { /* egal */ }
+  }
+  if (alarmAudio.state !== 'running') return alarmAudio.resume().catch(() => {});
 }
 document.addEventListener('click', () => {
   if (state.me && (!alarmAudio || alarmAudio.state !== 'running')) enableAlarmAudio();
@@ -3703,7 +3707,7 @@ function notifyToneId() {
   return id === 'off' || Object.hasOwn(NOTIFY_TONES, id) ? id : NOTIFY_DEFAULT;
 }
 function setAudioSession(type) {
-  try { if (navigator.audioSession) navigator.audioSession.type = type; } catch { /* älteres iOS */ }
+  try { if (navigator.audioSession && navigator.audioSession.type !== type) navigator.audioSession.type = type; } catch { /* älteres iOS */ }
 }
 /** Stimme aus Sägezahn + zwei Formantfiltern – klingt nach einer kleinen Pokémon-Stimme. */
 function voiceSyllable(ctx, out, at, [dur, f0a, f0b, vowel, cons]) {
@@ -3747,7 +3751,12 @@ function playNotifyTone(id = notifyToneId()) {
   setAudioSession('ambient');
   enableAlarmAudio();
   const ctx = alarmAudio;
-  if (!ctx || ctx.state !== 'running') return;
+  if (!ctx) return;
+  // Nach dem Aufwecken (resume) ist der Kontext erst einen Moment später bereit – dann spielen
+  if (ctx.state !== 'running') { ctx.resume().then(() => { if (ctx.state === 'running') renderNotifyTone(ctx, id); }).catch(() => {}); return; }
+  renderNotifyTone(ctx, id);
+}
+function renderNotifyTone(ctx, id) {
   const tone = NOTIFY_TONES[id];
   const out = ctx.createGain();
   out.gain.value = tone.voice ? .22 : tone.wave === 'square' ? .045 : .08;
