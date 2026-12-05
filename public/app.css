@@ -2751,3 +2751,14 @@ html[data-privacy-pending] #privacy-screen {
 .rem-row .rem-wd { grid-column: 1 / -1; }
 .note-text.inline-edit { outline: 3px dashed #2e9e55; outline-offset: -3px; border-radius: 6px; background-color: color-mix(in srgb, #2e9e55 5%, transparent); }
 .msg-list .mini-rows { margin-top: 2px; } .general-rows { margin-top: 6px !important; }
+
+/* ---------- Benachrichtigungston ---------- */
+.tone-list { display: grid; gap: 6px; margin: 10px 0 4px; max-height: 58vh; overflow-y: auto; }
+.tone-pick {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 11px 14px; border-radius: 12px; border: 2px solid var(--border);
+  background: var(--surface); color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.tone-pick i { font-style: normal; opacity: .55; }
+.tone-pick.on { border-color: #e3350d; background: color-mix(in srgb, #e3350d 9%, var(--surface)); }
+.tone-pick.on i { color: #e3350d; opacity: 1; font-weight: 700; }

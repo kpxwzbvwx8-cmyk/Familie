@@ -630,6 +630,7 @@ function showBanner(d) {
   const last = bannerSeen.get(key);
   if (last && Date.now() - last < 20000) return;
   bannerSeen.set(key, Date.now());
+  try { playNotifyTone(); } catch { /* Ton ist nur Beiwerk */ }
 
   let root = document.getElementById('banner-root');
   if (!root) { root = document.createElement('div'); root.id = 'banner-root'; document.body.appendChild(root); }
@@ -3465,6 +3466,10 @@ function renderSettings(view) {
         <div><b>Benachrichtigungen</b><p class="hint">${pushState}</p></div>
         ${pushSupported && Notification.permission === 'default' ? '<button class="btn small primary" id="set-push">Aktivieren</button>' : ''}
       </div>
+      <div class="setting-row">
+        <div><b>Benachrichtigungston</b><p class="hint">${notifyToneId() === 'off' ? 'Kein Ton' : esc(NOTIFY_TONES[notifyToneId()].name)} · nur bei offener App, nicht bei lautlos</p></div>
+        <button class="btn small" id="set-tone">🎵 Ändern</button>
+      </div>
       ${state.me ? `<div class="setting-row">
         <div><b>Am PC anmelden</b><p class="hint">Mit deinem Konto auch am Computer oder einem anderen Gerät</p></div>
         <button class="btn small" id="set-pair">📲 Code erzeugen</button>
@@ -3504,6 +3509,7 @@ function renderSettings(view) {
   const prof = $('#set-profile', view); if (prof) prof.addEventListener('click', openEditProfile);
   const card = $('#set-card', view); if (card) card.addEventListener('click', () => openTrainerCard(state.me));
   const pairBtn = $('#set-pair', view); if (pairBtn) pairBtn.addEventListener('click', openPairCreate);
+  $('#set-tone', view).addEventListener('click', openNotifyTonePicker);
   $('#set-privacy', view).addEventListener('click', openPrivacySettings);
   $('#set-update', view).addEventListener('click', checkForUpdate);
   $('#set-log', view).addEventListener('click', () => openDiary(0));
@@ -3617,6 +3623,7 @@ function stopAlarmSound() {
   if (alarmGain) { alarmGain.disconnect(); alarmGain = null; }
 }
 function playAlarm(id, repeats = 1) {
+  setAudioSession('auto');
   enableAlarmAudio();
   if (!alarmAudio || !Object.hasOwn(ALARM_TONES, id)) return;
   stopAlarmSound();
@@ -3667,6 +3674,119 @@ function checkAlarms() {
 }
 setInterval(checkAlarms, 1000);
 document.addEventListener('visibilitychange', checkAlarms);
+
+/* ---- Benachrichtigungston (Einstellungen) ------------------------------
+ * Spielt in der geöffneten App, sobald ein Banner erscheint. Auf dem iPhone
+ * bleibt er stumm, wenn das Handy auf lautlos steht (Audio-Sitzung „ambient“).
+ * Alles wird live erzeugt – keine Tondateien. */
+const nt = (notes, step, wave = 'square') => ({ notes, step, wave });
+const NOTIFY_TONES = {
+  pika: { name: '⚡ Pika!', voice: [[.13, 820, 980, 'i', 0], [.26, 960, 620, 'a', 1]] },
+  pikapi: { name: '⚡ Pika-pi!', voice: [[.11, 840, 980, 'i', 0], [.14, 940, 760, 'a', 1], [.24, 900, 1060, 'i', 1]] },
+  pikachu: { name: '⚡ Pikachu!', voice: [[.1, 820, 960, 'i', 0], [.12, 930, 800, 'a', 1], [.34, 860, 600, 'u', 2]] },
+  center: { name: '💗 Pokémon-Center', ...nt(ALARM_TONES.center.notes, .09, 'triangle') },
+  levelup: { name: '⬆️ Level-Up', ...nt([[74, 1], [74, 1], [74, 1], [79, 4]], .07) },
+  item: { name: '🎁 Item erhalten', ...nt(ALARM_TONES.item.notes, .11, 'triangle') },
+  pokeball: { name: '🔴 Pokéball wackelt', ball: true },
+  spotted: { name: '❗ Trainer entdeckt dich', ...nt([[88, 1], [0, .3], [95, 2.5]], .06) },
+  dex: { name: '📕 Pokédex-Piep', ...nt([[93, 1], [0, .6], [93, 1], [0, .6], [100, 2]], .05) },
+  pc: { name: '💻 PC einschalten', ...nt([[79, 1], [84, 1], [88, 1], [91, 3]], .06, 'triangle') },
+  gear: { name: '📞 Pokégear-Anruf', ...nt(ALARM_TONES.gear.notes, .035, 'triangle') },
+  cgear: { name: '📡 Viso-Caster', ...nt(ALARM_TONES.cgear.notes, .08, 'triangle') },
+  evolve: { name: '✨ Entwicklung', ...nt([[72, 1], [76, 1], [79, 1], [84, 1], [88, 1], [91, 1], [96, 4]], .05, 'triangle') },
+  potion: { name: '🧪 Trank benutzt', ...nt([[84, .6], [88, .6], [91, .6], [96, .6], [91, .6], [96, 3]], .05, 'sine') },
+  select: { name: '▶️ Menü-Auswahl', ...nt([[86, 1.2], [93, 2]], .045) },
+};
+const NOTIFY_DEFAULT = 'pika';
+function notifyToneId() {
+  const id = lsGet('familie.notifyTone', NOTIFY_DEFAULT);
+  return id === 'off' || Object.hasOwn(NOTIFY_TONES, id) ? id : NOTIFY_DEFAULT;
+}
+function setAudioSession(type) {
+  try { if (navigator.audioSession) navigator.audioSession.type = type; } catch { /* älteres iOS */ }
+}
+/** Stimme aus Sägezahn + zwei Formantfiltern – klingt nach einer kleinen Pokémon-Stimme. */
+function voiceSyllable(ctx, out, at, [dur, f0a, f0b, vowel, cons]) {
+  const F = { i: [380, 2600], a: [850, 1450], u: [420, 1000] }[vowel];
+  const osc = ctx.createOscillator(); osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(f0a, at);
+  osc.frequency.exponentialRampToValueAtTime(f0b, at + dur);
+  const env = ctx.createGain();
+  env.gain.setValueAtTime(0, at);
+  env.gain.linearRampToValueAtTime(1, at + .015);
+  env.gain.setValueAtTime(1, at + dur * .6);
+  env.gain.exponentialRampToValueAtTime(.001, at + dur);
+  osc.connect(env);
+  F.forEach((f, i) => {
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = 6;
+    const g = ctx.createGain(); g.gain.value = i ? .9 : 1.4;
+    env.connect(bp).connect(g).connect(out);
+  });
+  if (cons) { // „k“ bzw. „ch“: kurzes Rauschen vor der Silbe
+    const len = Math.floor(ctx.sampleRate * (cons === 2 ? .06 : .025));
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = cons === 2 ? 3500 : 1800;
+    const g = ctx.createGain(); g.gain.value = .5;
+    src.connect(hp).connect(g).connect(out); src.start(at - len / ctx.sampleRate);
+  }
+  osc.start(at); osc.stop(at + dur + .02);
+  return at + dur;
+}
+function blip(ctx, out, at, freq, dur, wave = 'square', vol = 1) {
+  const osc = ctx.createOscillator(), env = ctx.createGain();
+  osc.type = wave; osc.frequency.value = freq;
+  env.gain.setValueAtTime(0, at);
+  env.gain.linearRampToValueAtTime(vol, at + .008);
+  env.gain.linearRampToValueAtTime(0, at + dur - .005);
+  osc.connect(env).connect(out); osc.start(at); osc.stop(at + dur);
+}
+function playNotifyTone(id = notifyToneId()) {
+  if (id === 'off' || !Object.hasOwn(NOTIFY_TONES, id)) return;
+  setAudioSession('ambient');
+  enableAlarmAudio();
+  const ctx = alarmAudio;
+  if (!ctx || ctx.state !== 'running') return;
+  const tone = NOTIFY_TONES[id];
+  const out = ctx.createGain();
+  out.gain.value = tone.voice ? .22 : tone.wave === 'square' ? .045 : .08;
+  out.connect(ctx.destination);
+  let at = ctx.currentTime + .05;
+  if (tone.voice) tone.voice.forEach((s) => { at = voiceSyllable(ctx, out, at, s) + .015; });
+  else if (tone.ball) {
+    for (let i = 0; i < 3; i++) { blip(ctx, out, at, 180, .05, 'square', .9); blip(ctx, out, at + .06, 140, .05, 'square', .7); at += .32; }
+    blip(ctx, out, at, 1568, .08, 'square', .6); blip(ctx, out, at + .08, 2093, .25, 'square', .6); at += .35;
+  } else {
+    for (const [note, len] of tone.notes) {
+      const dur = tone.step * len;
+      if (note) blip(ctx, out, at, 440 * 2 ** ((note - 69) / 12), dur, tone.wave);
+      at += dur;
+    }
+  }
+  setTimeout(() => out.disconnect(), (at - ctx.currentTime + .3) * 1000);
+}
+function openNotifyTonePicker() {
+  const cur = notifyToneId();
+  const opts = [['off', '🔕 Kein Ton'], ...Object.entries(NOTIFY_TONES).map(([k, t]) => [k, t.name])];
+  openModal(`<div class="modal-head"><h2>Benachrichtigungston</h2><button class="icon-btn" data-close aria-label="Schließen">✕</button></div>
+    <p class="hint">Antippen zum Anhören und Auswählen. Der Ton spielt bei neuen Benachrichtigungen, solange die App offen ist und dein Handy nicht auf lautlos steht.</p>
+    <div class="tone-list" role="radiogroup" aria-label="Benachrichtigungston">
+      ${opts.map(([k, n]) => `<button type="button" class="tone-pick${k === cur ? ' on' : ''}" data-tone="${k}" role="radio" aria-checked="${k === cur}"><span>${esc(n)}</span><i aria-hidden="true">${k === cur ? '✓' : '▶'}</i></button>`).join('')}
+    </div>
+    <div class="modal-actions"><button type="button" class="btn primary" data-close>Fertig</button></div>`, {
+    onMount(modal) {
+      modal.querySelectorAll('[data-tone]').forEach((b) => b.addEventListener('click', () => {
+        lsSet('familie.notifyTone', b.dataset.tone);
+        modal.querySelectorAll('[data-tone]').forEach((x) => {
+          const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); x.querySelector('i').textContent = on ? '✓' : '▶';
+        });
+        playNotifyTone(b.dataset.tone);
+        if (state.tab === 'einstellungen') render();
+      }));
+    },
+  });
+}
 
 const REMINDERS_TIMED = [
   ['none', 'Ohne'], ['o:0', 'Zum Zeitpunkt des Ereignisses'], ['o:5', '5 Minuten vorher'], ['o:10', '10 Minuten vorher'],
