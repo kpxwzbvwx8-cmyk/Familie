@@ -3603,7 +3603,7 @@ function renderMap(view) {
         <button type="button" class="btn small${locShareOn() ? ' primary' : ''}" id="map-share" aria-pressed="${locShareOn()}">${locShareOn() ? '📡 Standort wird geteilt' : '📡 Standort teilen'}</button>
       </div>
       <p class="hint map-hint">${locShareOn()
-        ? 'Dein Standort wird an deine Familie gesendet, solange diese Seite offen ist. Gespeichert wird nur der letzte Punkt.'
+        ? 'Teilen bleibt eingeschaltet: Dein Standort wird gesendet, solange die App offen ist. Gespeichert wird nur der letzte Punkt.'
         : 'Teilen ist freiwillig. Ohne Teilen siehst nur du deinen Standort.'}${others.length ? '' : ' Noch teilt niemand sonst seinen Standort.'}</p>
     </section>
   </div>`;
@@ -3620,7 +3620,6 @@ function renderMap(view) {
   $('#map-home', view).onclick = setHomeHere;
   $('#map-share', view).onclick = toggleLocShare;
   drawRegionMap();
-  if (locShareOn()) startLocWatch();
 }
 
 function startReunionTick() {
@@ -4313,7 +4312,15 @@ async function sendLocation(pos) {
 
 function startLocWatch() {
   if (mapState.watch != null || !navigator.geolocation) return;
-  mapState.watch = navigator.geolocation.watchPosition(onPosition, geoError, { enableHighAccuracy: true, maximumAge: 30000, timeout: 30000 });
+  mapState.watch = navigator.geolocation.watchPosition(onPosition, (e) => {
+    if (e && e.code === 1) stopLocWatch(); // kein Zugriff: nicht dauernd nachfragen
+    if (state.tab === 'karte') geoError(e);
+  }, { enableHighAccuracy: true, maximumAge: 60000, timeout: 60000 });
+}
+/** Ist Teilen an, wird der Standort gesendet, solange die App offen ist – egal in welchem Bereich. */
+function syncLocWatch() {
+  if (state.me && mapEnabled() && locShareOn() && document.visibilityState !== 'hidden') startLocWatch();
+  else stopLocWatch();
 }
 function stopLocWatch() {
   if (mapState.watch != null) { navigator.geolocation.clearWatch(mapState.watch); mapState.watch = null; }
@@ -4329,13 +4336,14 @@ async function toggleLocShare() {
     render();
     return;
   }
-  const ok = await dsAsk('Deinen Standort mit der Familie teilen? Gesendet wird nur, solange die Karte offen ist. Gespeichert wird nur dein letzter Punkt. Du kannst es jederzeit wieder ausschalten.', { yes: '📡 Ja, teilen', no: 'Abbrechen' });
+  const ok = await dsAsk('Deinen Standort mit der Familie teilen? Das bleibt eingeschaltet, bis du es ausmachst. Gesendet wird, solange die App offen ist (nicht im Hintergrund). Gespeichert wird nur dein letzter Punkt. Du kannst es jederzeit wieder ausschalten.', { yes: '📡 Ja, teilen', no: 'Abbrechen' });
   if (!ok) return;
   lsSet('familie.locShare', true);
   mapState.lastSent = 0;
   const pos = await locateMe(true);
   if (!pos) { lsSet('familie.locShare', false); return; }
   render();
+  if (/iPhone|iPad/.test(navigator.userAgent)) toast('Tipp: Damit das iPhone nicht jedes Mal fragt – Einstellungen → Apps → Safari → Standort → „Erlauben“.');
 }
 
 async function setHomeHere() {
@@ -4383,7 +4391,7 @@ function privacyNoticeHtml() {
     <li><b>Optionale Benachrichtigungen</b> verwenden den Push-Dienst deines Browsers oder Betriebssystems, etwa von Apple, Google oder Mozilla. Der Dienst erhält die Geräte-Zieladresse und verschlüsselte Nachrichten. Titel und Text können auf deinem Sperrbildschirm erscheinen.</li>
     <li><b>Kalenderexporte</b> geben ausgewählte Inhalte an die von dir gewählte Kalender-App und gegebenenfalls deren Cloudanbieter weiter. Wer deinen persönlichen Abo-Link erhält, kann damit Familientermine abrufen.</li></ul>
     <p>Wenn du Fotos oder Angaben über andere teilst, kläre das vorher mit ihnen. Über die HSV-Funktion fragt der App-Server öffentliche Spielpläne bei OpenLigaDB ab. Beim Anzeigen von Vereinswappen lädt dein Browser Bilder beim jeweiligen Bildanbieter. Dabei erhält dieser deine IP-Adresse. Die HSV-Anzeige kannst du in den Einstellungen ausschalten.</p>
-    <p><b>Karte (falls eingeschaltet):</b> Die Deutschlandkarte wird in der App selbst gemalt. Gehst du in eine Stadt hinein, lädt dein Browser die Straßendaten für diesen Ausschnitt bei der Overpass-API (OpenStreetMap, betrieben vom FOSSGIS e.V. in Deutschland); dabei werden der Kartenausschnitt und deine IP-Adresse übertragen. Deinen Standort fragt die App nur ab, wenn du es antippst. Teilen ist freiwillig: Dann wird dein letzter Standort, auf etwa 100 m gerundet, für deine Familie gespeichert, solange die Karte offen ist. Ausschalten löscht ihn sofort, ebenso ein Widerruf der Einwilligung.</p>
+    <p><b>Karte (falls eingeschaltet):</b> Die Deutschlandkarte wird in der App selbst gemalt. Gehst du in eine Stadt hinein, lädt dein Browser die Straßendaten für diesen Ausschnitt bei der Overpass-API (OpenStreetMap, betrieben vom FOSSGIS e.V. in Deutschland); dabei werden der Kartenausschnitt und deine IP-Adresse übertragen. Deinen Standort fragt die App nur ab, wenn du es antippst. Teilen ist freiwillig: Dann wird dein letzter Standort, auf etwa 100 m gerundet, für deine Familie gespeichert, solange die App geöffnet ist (nicht im Hintergrund). Ausschalten löscht ihn sofort, ebenso ein Widerruf der Einwilligung.</p>
     <h3>Einwilligung und Speicherung</h3>
     <p>Für die beschriebenen Familienfunktionen bitten wir um deine Einwilligung nach Art. 6 Abs. 1 Buchst. a DSGVO. Wir speichern dazu deine Konto-ID, die Fassung des Hinweises sowie den Zeitpunkt deiner Zustimmung und eines Widerrufs. Ohne Zustimmung bleibt der Familienbereich geschlossen.</p>
     <p>Konto und Inhalte bleiben grundsätzlich bis zur Löschung gespeichert. Für Karten mit Löschdatum gilt die eingestellte Frist. Kopien in Aufgaben oder externen Kalendern können nach der Löschung des Originals fortbestehen. ${esc(privacy.retention || '')}</p>
@@ -8491,6 +8499,7 @@ const CHANGELOG = [
       '🛣️ Die großen Autobahnen sind als Routen im Spiel-Stil eingezeichnet',
       '✋ Die Karte lässt sich mit dem Finger verschieben und mit ＋/− zoomen – ⌖ bringt dich zurück zu dir',
       '🗺️ Die Karte hat im Menü jetzt eine Kachel im grünen Stil',
+      '📡 Standort teilen bleibt dauerhaft an: Der Standort wird gesendet, solange die App offen ist – auch wenn die Karte gerade nicht offen ist',
       { only: 'karte', text: '💬 Neue Wiedersehens-Sprüche – passend dazu, wie lange es noch dauert („Morgen ist es wieder soweit!“)' },
       { only: 'karte', text: '🏖️ Urlaub eintragen: Im Urlaub pausiert der Durchhalte-Zähler und der Pokégear zeigt „Urlaub“' },
     ],
@@ -9083,7 +9092,7 @@ function render() {
 
   syncMapNav();
   if (state.tab === 'karte' && !mapEnabled() && state.featuresLoaded) state.tab = 'einstellungen';
-  if (state.tab !== 'karte') stopLocWatch();
+  syncLocWatch();
   switch (state.tab) {
     case 'karte': return renderMap(view);
     case 'start': return renderAustausch(view);
@@ -9331,8 +9340,9 @@ function expirySignature() {
 
 // iOS beendet Verbindungen im Hintergrund – beim Zurückkehren neu laden
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') { if (state.me) markActive(); return; }
+  if (document.visibilityState === 'hidden') { stopLocWatch(); if (state.me) markActive(); return; }
   pollForUpdate();
+  syncLocWatch();
   if (state.me) {
     sb.rpc('has_privacy_consent').then(({ data, error }) => {
       if (error || !data) { location.reload(); return; }
