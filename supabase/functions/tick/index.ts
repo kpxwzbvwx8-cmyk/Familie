@@ -140,5 +140,67 @@ Deno.serve(async (req) => {
     sent += r.sent; termine++;
   }
   await admin.from('event_reminders').update({ sent_at: new Date().toISOString() }).is('sent_at', null).lt('remind_at', since);
-  return json({ reminders: due?.length ?? 0, fristen, termine, auslaufend, sent });
+  const blutdruck = await bpReminders().catch((e) => { console.warn('Blutdruck-Erinnerungen', e); return 0; });
+  sent += blutdruck;
+  return json({ reminders: due?.length ?? 0, fristen, termine, auslaufend, blutdruck, sent });
 });
+
+/** Uhrzeit „HH:MM“ heute in Berlin → Zeitpunkt (ms) */
+function berlinSlot(hhmm: string, now = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(now).map((x) => [x.type, x.value]));
+  const wallNow = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute);
+  const offset = wallNow - Math.floor(now.getTime() / 60000) * 60000;
+  const [h, m] = hhmm.split(':').map(Number);
+  return Date.UTC(+p.year, +p.month - 1, +p.day, h, m) - offset;
+}
+
+/** Blutdruck-Protokoll: Erinnerung vor jeder geplanten Messung und Nachfrage, wenn eine Messung fehlt. */
+async function bpReminders() {
+  const { data: rows } = await admin.from('bp_settings').select('*').eq('active', true);
+  let sent = 0;
+  const now = Date.now();
+  for (const s of rows ?? []) {
+    const toUsers = s.notify?.length ? s.notify : undefined;
+    for (const t of s.times ?? []) {
+      if (!/^\d{2}:\d{2}$/.test(t)) continue;
+      const slot = berlinSlot(t);
+      const lead = (s.lead_min ?? 10) * 60e3;
+      const claim = async (kind: string) => {
+        const { data } = await admin.from('bp_notices')
+          .upsert({ family_id: s.family_id, slot_at: new Date(slot).toISOString(), kind }, { onConflict: 'family_id,slot_at,kind', ignoreDuplicates: true })
+          .select();
+        return Boolean(data?.length);
+      };
+      if (now >= slot - lead && now < slot - lead + 15 * 60e3 && await claim('vorher')) {
+        const mins = Math.max(0, Math.round((slot - now) / 60e3));
+        const r = await sendPush(s.family_id, {
+          title: `🩺 Blutdruck messen um ${t} Uhr`,
+          body: mins ? `In ${mins} Minuten ist die Messung dran – jetzt schon ruhig hinsetzen (5 Minuten Ruhe).` : 'Jetzt ist die Messung dran – nach 5 Minuten Ruhe messen.',
+          tag: `bp-${t}`,
+          url: '?tab=blutdruck&messen=1',
+          urgency: 'dringend',
+        }, { toUsers, high: true });
+        sent += r.sent;
+      }
+      if (now >= slot + 30 * 60e3 && now < slot + 45 * 60e3) {
+        const { count } = await admin.from('bp_readings').select('id', { count: 'exact', head: true })
+          .eq('family_id', s.family_id).gte('measured_at', new Date(slot - 90 * 60e3).toISOString());
+        if (!count && await claim('fehlt')) {
+          const r = await sendPush(s.family_id, {
+            title: `⏰ Messung von ${t} Uhr fehlt noch`,
+            body: 'Bitte nachholen und im Blutdruck-Protokoll eintragen.',
+            tag: `bp-${t}`,
+            url: '?tab=blutdruck&messen=1',
+            urgency: 'wichtig',
+          }, { toUsers, high: true });
+          sent += r.sent;
+        }
+      }
+    }
+  }
+  // Alte Vermerke aufräumen
+  await admin.from('bp_notices').delete().lt('slot_at', new Date(now - 3 * 86400e3).toISOString());
+  return sent;
+}

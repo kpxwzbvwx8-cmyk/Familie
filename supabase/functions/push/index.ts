@@ -29,6 +29,25 @@ Deno.serve(async (req) => {
       return json({ publicKey: await publicKey() });
     }
 
+    if (body.action === 'bpAlert') {
+      // Blutdruck-Protokoll: bei roten Werten oder Warnzeichen die anderen sofort informieren (Werte prüft der Server selbst)
+      const { data: r } = await db.from('bp_readings').select('*').eq('id', body.readingId).maybeSingle();
+      if (!r) return json({ error: 'Messung nicht gefunden' }, 404);
+      const sys = Math.max(r.sys1, r.sys2 ?? 0), dia = Math.max(r.dia1, r.dia2 ?? 0);
+      const severe = sys >= 160 || dia >= 110;
+      const warn = (r.symptoms ?? []).length > 0 || r.edema === 'stark' || r.movements === 'weniger' || r.movements === 'keine';
+      if (!severe && !warn) return json({ sent: 0 });
+      const reason = severe ? 'Blutdruck im roten Bereich (ab 160/110)' : 'Warnzeichen eingetragen';
+      const result = await sendPush(me.family_id, {
+        title: '🩺 Wichtig: Blutdruck-Protokoll',
+        body: `${me.first_name}: ${reason} – bitte gleich melden.`,
+        tag: `bp-alert-${r.id}`,
+        url: '?tab=blutdruck',
+        urgency: 'dringend',
+      }, { exceptUser: me.id, high: true, contact: origin });
+      return json(result);
+    }
+
     if (body.action === 'notify') {
       const { data: msg } = await db.from('messages').select('*')
         .eq('id', body.messageId).eq('author_id', me.id).maybeSingle();

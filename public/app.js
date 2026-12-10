@@ -52,6 +52,7 @@ const TABS = {
   einstellungen: 'Einstellungen',
   schande: 'Board der Schande',
   karte: 'Karte',
+  blutdruck: 'Blutdruck',
 };
 const TAB_ALIASES = { austausch: 'start' }; // alte Links (z. B. aus Benachrichtigungen)
 
@@ -626,6 +627,7 @@ function openFromPush(d) {
   if (p.get('note')) { setTab('notizen'); openNoteById(p.get('note')); return; }
   if (p.get('msg')) { state.highlight = p.get('msg'); setTab('start'); return; }
   if (p.get('tab')) setTab(p.get('tab'));
+  if (p.get('messen') && bpOn()) bpOpenDue();
 }
 
 /** Banner oben einblenden */
@@ -2416,8 +2418,9 @@ function renderAustausch(view) {
       </section>`;
     }).join('');
   }
-  view.innerHTML = banner + filterButtonHtml() + reunionGadgetHtml() + invitationCardsHtml() + list;
+  view.innerHTML = banner + bpCardHtml() + filterButtonHtml() + reunionGadgetHtml() + invitationCardsHtml() + list;
   bindReunionGadget(view);
+  bindBpCard(view);
   $('#open-handbook', view).addEventListener('click', openHandbook);
   $('#open-archive', view).addEventListener('click', openArchive);
   $('#start-filter', view).addEventListener('click', openStartFilter);
@@ -8835,8 +8838,19 @@ function openDossier(userId) {
  *  blau für Trainer, rosa für Trainerinnen
  * ---------------------------------------------------------------------- */
 
-const APP_VERSION = '2.0.8';
+const APP_VERSION = '2.0.9';
 const CHANGELOG = [
+  {
+    version: '2.0.9', date: '2026-12-12', title: 'Blutdruck-Protokoll',
+    intro: 'Eine vorübergehende Hilfe für die Zeit mit Schwangerschaftshochdruck.',
+    items: [
+      { only: 'sih', text: '🩺 Blutdruck-Protokoll auf dem Dashboard: Messungen um 9, 13, 17 und 21 Uhr – mit Erinnerung 10 Minuten vorher' },
+      { only: 'sih', text: '📋 Vor jeder Messung: So misst du richtig – mit 5-Minuten-Ruhe und 1-Minute-Pause zwischen den zwei Messungen' },
+      { only: 'sih', text: '➕ Außerplanmäßig messen, wenn sich etwas komisch anfühlt' },
+      { only: 'sih', text: '🚦 Einordnung nach Grenzwerten (135/85 · 140/90 · 160/110), Warnzeichen-Abfrage und sofortige Benachrichtigung der Familie bei roten Werten' },
+      { only: 'sih', text: '📈 Verlauf mit Kurve, Höchstwerten und farbigem Tagebuch – alles bleibt gespeichert und lässt sich für Arzttermine teilen' },
+    ],
+  },
   {
     version: '2.0.8', date: '2026-12-11', title: 'Alles schön mittig',
     intro: 'Feinschliff an der Karte.',
@@ -9478,6 +9492,661 @@ async function showWhatsNew() {
 }
 
 /* -------------------------------------------------------------------------
+ * Blutdruck-Protokoll (Schwangerschaftshochdruck) – vorübergehend, nur für freigeschaltete Familien.
+ * Dokumentations- und Erinnerungshilfe, KEIN Diagnoseinstrument: ärztliche Vorgaben haben Vorrang.
+ * ---------------------------------------------------------------------- */
+
+const BP_DEFAULT = {
+  active: true, times: ['09:00', '13:00', '17:00', '21:00'], leadMin: 10, person: null, notify: null,
+  dueDate: '2027-03-14', clinicPhone: '', meds: '', doctorNotes: '', saved: false,
+};
+const BP_LEVELS = [
+  { label: 'Unter 135/85', short: 'unter 135/85', ico: '🟢',
+    text: 'Unter dem Orientierungswert für Messungen zu Hause (135/85). Das ist keine ärztliche Bewertung – ärztliche Vorgaben gehen immer vor.' },
+  { label: 'Erhöht', short: 'ab 135/85', ico: '🟡',
+    text: 'Ab 135/85 gilt ein zu Hause gemessener Wert als erhöht. Weiter wie geplant messen und die Werte beim nächsten Termin zeigen. Bei Unsicherheit Praxis oder Klinik anrufen.' },
+  { label: 'Bluthochdruck-Bereich', short: 'ab 140/90', ico: '🟠',
+    text: 'Ab 140/90 liegt der Wert im Bereich, der auch bei ärztlicher Messung als Bluthochdruck gilt. Ärztliche Vorgaben befolgen – im Zweifel heute noch Frauenärztin oder Klinik anrufen.' },
+  { label: 'Schwerer Bluthochdruck', short: 'ab 160/110', ico: '🔴',
+    text: 'Ab 160 oben oder 110 unten muss das unverzüglich ärztlich abgeklärt werden: Klinik bzw. Kreißsaal anrufen oder hinfahren. Bei starken Beschwerden sofort 112.' },
+];
+const BP_SYMPTOMS = [
+  ['kopf', 'Starke oder anhaltende Kopfschmerzen'],
+  ['augen', 'Sehstörungen, Augenflimmern'],
+  ['oberbauch', 'Schmerzen im Oberbauch'],
+  ['uebelkeit', 'Neue Übelkeit oder Erbrechen'],
+  ['atemnot', 'Atemnot'],
+];
+const BP_EDEMA = { keine: 'Keine', leicht: 'Leicht (wie bisher)', stark: 'Auffällig / plötzlich mehr' };
+const BP_MOVES = { normal: 'Wie gewohnt', weniger: 'Weniger als sonst', keine: 'Keine gespürt', unklar: 'Nicht drauf geachtet' };
+const BP_UNKNOWN = ['Blut- und Urinwerte', 'Aktuelle Medikation', 'Ärztliche Kontrollintervalle', 'Plazenta- und Wachstumskontrollen', 'Ob eine Präeklampsie ausgeschlossen wurde'];
+const BP_HOWTO = [
+  ['🪑', '<b>5 Minuten ruhig sitzen</b> – Rücken angelehnt, Füße flach auf dem Boden, Beine nicht übereinanderschlagen.'],
+  ['💪', '<b>Manschette am nackten Oberarm</b>, auf Herzhöhe, Arm locker aufgelegt. Passende Manschettengröße, immer derselbe Arm.'],
+  ['☕', '<b>30 Minuten vorher</b> kein Kaffee, keine Anstrengung, nicht rauchen. Vorher auf Toilette gehen.'],
+  ['🤫', '<b>Während der Messung</b> nicht sprechen und nicht bewegen.'],
+  ['2️⃣', '<b>Zweimal messen</b> mit 1–2 Minuten Abstand – beide Werte eintragen.'],
+  ['📝', '<b>Ehrlich eintragen</b> – auch „schlechte“ Werte. Nur so kann die Ärztin den Verlauf richtig beurteilen.'],
+];
+const bpState = { range: 7, tick: null };
+
+function bpOn() { return Boolean(state.familyFeatures?.sih); }
+/** Aus einer Erinnerung: die fällige Messung öffnen */
+function bpOpenDue() {
+  if (!state.bpLoaded) { bpEnsureLoaded(bpOpenDue); return; }
+  if (document.querySelector('#modal-root .bp-modal')) return;
+  const cur = bpCurrentSlot();
+  openBpMeasure({ slotAt: cur ? cur.at : null });
+}
+async function bpRemoteChange() {
+  if (!state.bpLoaded) return;
+  await loadBp().catch(() => {});
+  if ((state.tab === 'start' || state.tab === 'blutdruck') && !document.querySelector('#modal-root .modal')) render();
+}
+
+function mapBpSettings(r) {
+  if (!r) return { ...BP_DEFAULT };
+  return {
+    active: r.active, times: (r.times || []).slice().sort(), leadMin: r.lead_min, person: r.person, notify: r.notify,
+    dueDate: r.due_date, clinicPhone: r.clinic_phone || '', meds: r.meds || '', doctorNotes: r.doctor_notes || '', saved: true,
+  };
+}
+function mapBpReading(r) {
+  return {
+    id: r.id, at: Date.parse(r.measured_at), slotAt: r.slot_at ? Date.parse(r.slot_at) : null,
+    m: [[r.sys1, r.dia1, r.pulse1], ...(r.sys2 != null ? [[r.sys2, r.dia2, r.pulse2]] : [])],
+    weight: r.weight != null ? Number(r.weight) : null, symptoms: r.symptoms || [], edema: r.edema, movements: r.movements,
+    meds: r.meds || '', note: r.note || '', by: r.created_by,
+  };
+}
+async function loadBp() {
+  const [s, r] = await Promise.all([
+    sb.from('bp_settings').select('*').maybeSingle(),
+    sb.from('bp_readings').select('*').order('measured_at', { ascending: false }).order('id', { ascending: false }).limit(5000),
+  ]);
+  if (r.error) throw new Error(friendlyError(r.error));
+  state.bp = { settings: mapBpSettings(s.error ? null : s.data), readings: (r.data || []).map(mapBpReading) };
+  state.bpLoaded = true;
+}
+function bpEnsureLoaded(then) {
+  if (state.bpLoaded) return true;
+  if (!state.bpLoading) {
+    state.bpLoading = loadBp().then(then).catch((e) => toast(e.message)).finally(() => { state.bpLoading = null; });
+  }
+  return false;
+}
+
+/* --- Auswertung --- */
+function bpLevelOf(sys, dia) {
+  if (sys >= 160 || dia >= 110) return 3;
+  if (sys >= 140 || dia >= 90) return 2;
+  if (sys >= 135 || dia >= 85) return 1;
+  return 0;
+}
+/** Höchste Stufe aller Einzelmessungen – kritische Werte werden nie „weggemittelt“ */
+function bpLevel(r) { return Math.max(...r.m.map(([s, d]) => bpLevelOf(s, d))); }
+function bpMax(r) { return { sys: Math.max(...r.m.map((x) => x[0])), dia: Math.max(...r.m.map((x) => x[1])) }; }
+function bpWarnings(r) {
+  const w = r.symptoms.map((k) => (BP_SYMPTOMS.find((s) => s[0] === k) || [k, k])[1]);
+  if (r.edema === 'stark') w.push('Auffällige Wassereinlagerungen');
+  if (r.movements === 'weniger' || r.movements === 'keine') w.push(`Kindsbewegungen: ${BP_MOVES[r.movements]}`);
+  return w;
+}
+function bpUrgent(r) { return bpLevel(r) >= 3 || bpWarnings(r).length > 0; }
+
+function bpDay(ms) { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+function bpSsw(ms, due = (state.bp?.settings || BP_DEFAULT).dueDate) {
+  const [y, mo, d] = due.split('-').map(Number);
+  const lmp = new Date(y, mo - 1, d - 280);
+  const days = Math.round((bpDay(ms) - lmp) / 864e5);
+  return { w: Math.floor(days / 7), d: ((days % 7) + 7) % 7, days };
+}
+const bpSswText = (ms) => { const s = bpSsw(ms); return `SSW ${s.w}+${s.d}`; };
+const bpTime = (ms) => new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+const bpDate = (ms) => new Date(ms).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' });
+const bpVal = (r) => r.m.map(([s, d]) => `${s}/${d}`).join(' · ');
+
+/** Geplante Messtermine eines Tages mit Status */
+function bpSlotsOf(dayMs, now = Date.now()) {
+  const st = state.bp.settings, day = bpDay(dayMs);
+  return st.times.map((t) => {
+    const [h, m] = t.split(':').map(Number);
+    const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m).getTime();
+    const reading = state.bp.readings.find((r) => r.slotAt === at);
+    // Termine vor der allerersten Messung zählen nicht als verpasst (Start des Protokolls)
+    const first = state.bp.readings.length ? state.bp.readings[state.bp.readings.length - 1].at : now;
+    const status = reading ? 'done' : now < at - 60 * 60e3 ? 'later' : now <= at + 3 * 3600e3 ? 'now' : at < first - 3 * 3600e3 ? 'before' : 'missed';
+    return { t, at, reading, status };
+  });
+}
+function bpCurrentSlot(now = Date.now()) {
+  if (!state.bp.settings.active) return null;
+  return bpSlotsOf(now, now).find((s) => s.status === 'now') || null;
+}
+function bpNextSlot(now = Date.now()) {
+  for (let i = 0; i < 2; i++) {
+    const s = bpSlotsOf(now + i * 864e5, now).find((x) => x.at > now && x.status !== 'done');
+    if (s) return s;
+  }
+  return null;
+}
+function bpIn(ms) {
+  const min = Math.max(0, Math.round(ms / 60e3));
+  if (min < 60) return `in ${min} Min`;
+  const h = Math.floor(min / 60), m = min % 60;
+  return `in ${h} Std${m ? ` ${m} Min` : ''}`;
+}
+function bpBadge(lv, extra = '') {
+  const L = BP_LEVELS[lv];
+  return `<span class="bp-badge bp-l${lv}${extra}">${L.ico} ${esc(L.label)}</span>`;
+}
+
+/* --- Dashboard-Karte --- */
+function bpCardHtml({ page = false } = {}) {
+  if (!bpOn()) return '';
+  if (!bpEnsureLoaded(() => { if (state.tab === 'start' || state.tab === 'blutdruck') render(); })) return '';
+  const st = state.bp.settings, now = Date.now();
+  const slots = bpSlotsOf(now, now);
+  const cur = bpCurrentSlot(now), next = bpNextSlot(now);
+  const last = state.bp.readings[0];
+  const lastToday = last && bpDay(last.at).getTime() === bpDay(now).getTime();
+  const chips = slots.map((s) => {
+    const lv = s.reading ? bpLevel(s.reading) : null;
+    const ico = { done: '✓', missed: '✗', now: '●', later: '○', before: '–' }[s.status];
+    return `<button type="button" class="bp-slot is-${s.status}${lv != null ? ' bp-l' + lv : ''}" data-bp-slot="${s.at}" aria-label="Messung ${s.t} – ${{ done: 'erledigt', missed: 'fehlt', now: 'jetzt dran', later: 'später', before: 'vor Beginn' }[s.status]}">
+      <b>${s.t}</b><small>${ico} ${s.reading ? esc(`${bpMax(s.reading).sys}/${bpMax(s.reading).dia}`) : { missed: 'fehlt', now: 'jetzt', later: '', before: '' }[s.status]}</small></button>`;
+  }).join('');
+  const status = !st.active
+    ? '<p class="bp-next">⏸️ Erinnerungen pausiert</p>'
+    : cur ? `<p class="bp-next now">🩺 Messung <b>${cur.t} Uhr</b> ist jetzt dran</p>`
+      : next ? `<p class="bp-next">Nächste Messung <b>${next.t} Uhr</b> · <span data-bp-in="${next.at}">${bpIn(next.at - now)}</span></p>` : '';
+  const lastHtml = last
+    ? `<div class="bp-last bp-l${bpLevel(last)}"><span>Zuletzt ${lastToday ? 'heute' : esc(bpDate(last.at))}, ${bpTime(last.at)}</span><b>${esc(bpVal(last))}</b>${bpBadge(bpLevel(last))}${bpWarnings(last).length ? '<span class="bp-badge bp-l3">⚠️ Warnzeichen</span>' : ''}</div>`
+    : '<div class="bp-last"><span>Noch keine Messung eingetragen.</span></div>';
+  return `<section class="bp-card${page ? ' on-page' : ''}" id="bp-card">
+    <div class="bp-head"><span class="bp-ball">${ballSvg('poke', 18)}</span><span class="bp-title">BLUTDRUCK-PROTOKOLL</span><span class="bp-ssw">${esc(bpSswText(now))}</span></div>
+    <div class="bp-body">
+      ${status}
+      <div class="bp-slots">${chips}</div>
+      ${lastHtml}
+      <div class="bp-actions">
+        <button type="button" class="btn primary" data-bp="measure">🩺 ${cur ? `Jetzt messen (${cur.t})` : 'Messen'}</button>
+        <button type="button" class="btn" data-bp="extra">➕ Außerplanmäßig</button>
+      </div>
+      ${page ? '' : '<button type="button" class="bp-more" data-bp="open">Verlauf & Auswertung ›</button>'}
+    </div>
+  </section>`;
+}
+function bindBpCard(root) {
+  const card = $('#bp-card', root);
+  if (!card) return;
+  card.querySelector('[data-bp=measure]').onclick = () => {
+    const cur = bpCurrentSlot();
+    openBpMeasure({ slotAt: cur ? cur.at : null });
+  };
+  card.querySelector('[data-bp=extra]').onclick = () => openBpMeasure({ slotAt: null, extra: true });
+  const more = card.querySelector('[data-bp=open]');
+  if (more) more.onclick = () => setTab('blutdruck');
+  card.querySelectorAll('[data-bp-slot]').forEach((b) => {
+    b.onclick = () => {
+      const at = Number(b.dataset.bpSlot);
+      const s = bpSlotsOf(at).find((x) => x.at === at);
+      if (s.reading) openBpReading(s.reading);
+      else if (s.status === 'before') toast('Dieser Termin lag vor dem Start des Protokolls.');
+      else if (s.status === 'later') toast(`Die Messung um ${s.t} Uhr ist noch nicht dran – du bekommst vorher eine Erinnerung.`);
+      else openBpMeasure({ slotAt: at, late: s.status === 'missed' });
+    };
+  });
+  clearInterval(bpState.tick);
+  bpState.tick = setInterval(() => {
+    if (!document.getElementById('bp-card')) { clearInterval(bpState.tick); return; }
+    if (document.querySelector('#modal-root .bp-modal')) return;
+    const el = document.querySelector('[data-bp-in]');
+    const cur = bpCurrentSlot();
+    // Wechsel des Status (z. B. Messung wird fällig) → Karte neu zeichnen
+    const fresh = document.createElement('div'); fresh.innerHTML = bpCardHtml({ page: state.tab === 'blutdruck' });
+    const nc = fresh.firstElementChild;
+    const old = document.getElementById('bp-card');
+    if (old && nc && (old.querySelector('.bp-slots').innerHTML !== nc.querySelector('.bp-slots').innerHTML || Boolean(cur) !== Boolean(old.querySelector('.bp-next.now')))) {
+      old.replaceWith(nc); bindBpCard(nc.parentElement);
+    } else if (el) el.textContent = bpIn(Number(el.dataset.bpIn) - Date.now());
+  }, 30000);
+}
+
+/* --- Messung eintragen (Schritt für Schritt) --- */
+function openBpMeasure({ slotAt = null, extra = false, late = false } = {}) {
+  if (!state.bpLoaded) { bpEnsureLoaded(() => openBpMeasure({ slotAt, extra, late })); return; }
+  const st = state.bp.settings;
+  const data = { m: [], symptoms: [], edema: null, movements: null };
+  let timer = null;
+  const slotLabel = slotAt ? `Geplante Messung ${bpTime(slotAt)} Uhr${late ? ' (nachtragen)' : ''}` : 'Außerplanmäßige Messung';
+  const phone = st.clinicPhone ? `<a class="btn" href="tel:${esc(st.clinicPhone.replace(/[^\d+]/g, ''))}">📞 Klinik</a>` : '';
+  const emergency = `<div class="bp-emergency"><p><b>Notfall?</b> Bei sehr hohen Werten oder starken Beschwerden nicht warten.</p><div class="bp-call">${phone}<a class="btn danger-solid" href="tel:112">🚑 112</a></div></div>`;
+
+  openModal(`<div class="modal-head"><h2>🩺 Messen</h2><button class="icon-btn" data-close aria-label="Schließen">✕</button></div>
+    <p class="bp-sub">${esc(slotLabel)} · ${esc(bpSswText(slotAt || Date.now()))}</p>
+    <div class="bp-steps" id="bp-step"></div>`, {
+    cls: 'bp-modal',
+    onMount(modal, close) {
+      const box = $('#bp-step', modal);
+      const stopTimer = () => { clearInterval(timer); timer = null; };
+      const countdown = (secs, el, done) => {
+        stopTimer();
+        const end = Date.now() + secs * 1000;
+        const step = () => {
+          if (!document.body.contains(el)) { stopTimer(); return; }
+          const left = Math.max(0, Math.round((end - Date.now()) / 1000));
+          el.querySelector('[data-cd]').textContent = `${Math.floor(left / 60)}:${pad2(left % 60)}`;
+          el.querySelector('[data-cd-bar]').style.width = `${100 - (left / secs) * 100}%`;
+          if (left <= 0) { stopTimer(); done(); }
+        };
+        step(); timer = setInterval(step, 500);
+      };
+
+      const showInfo = () => {
+        box.innerHTML = `<div class="bp-howto-box">
+            <h3>Für eine richtige Messung</h3>
+            <ul class="bp-howto">${BP_HOWTO.map(([i, t]) => `<li><span>${i}</span><p>${t}</p></li>`).join('')}</ul>
+          </div>
+          ${emergency}
+          <p class="hint">Das Protokoll hilft beim Dokumentieren – es ersetzt keine ärztliche Untersuchung. Ärztliche Vorgaben gehen immer vor.</p>
+          <div class="modal-actions"><button type="button" class="btn" data-skip>Habe schon 5 Min geruht</button><button type="button" class="btn primary" data-go>Verstanden – Ruhe starten</button></div>`;
+        box.querySelector('[data-go]').onclick = showRest;
+        box.querySelector('[data-skip]').onclick = () => showInput(0);
+      };
+      const showRest = () => {
+        box.innerHTML = `<div class="bp-timer"><p>Ruhig hinsetzen, entspannen, nicht sprechen.</p><b data-cd>5:00</b><div class="bp-tbar"><span data-cd-bar></span></div><small>Danach die erste Messung.</small></div>
+          <div class="modal-actions"><button type="button" class="btn" data-skip>Überspringen</button></div>`;
+        box.querySelector('[data-skip]').onclick = () => { stopTimer(); showInput(0); };
+        countdown(300, box, () => { navigator.vibrate?.(200); showInput(0); });
+      };
+      const showInput = (i) => {
+        stopTimer();
+        const prev = data.m[i] || [];
+        box.innerHTML = `<h3 class="bp-mh">${i === 0 ? '1. Messung' : '2. Messung'}</h3>
+          <div class="bp-inputs">
+            <label><span>Oben <small>systolisch</small></span><input type="number" inputmode="numeric" min="50" max="300" data-f="0" value="${prev[0] ?? ''}" placeholder="120"></label>
+            <i>/</i>
+            <label><span>Unten <small>diastolisch</small></span><input type="number" inputmode="numeric" min="20" max="200" data-f="1" value="${prev[1] ?? ''}" placeholder="80"></label>
+            <label class="pulse"><span>Puls</span><input type="number" inputmode="numeric" min="20" max="250" data-f="2" value="${prev[2] ?? ''}" placeholder="75"></label>
+          </div>
+          <div id="bp-live"></div>
+          <div class="modal-actions">${i === 1 ? '<button type="button" class="btn" data-skip>Ohne 2. Messung weiter</button>' : ''}<button type="button" class="btn primary" data-go>Weiter</button></div>`;
+        const ins = [...box.querySelectorAll('input')];
+        const live = $('#bp-live', box);
+        const read = () => ins.map((x) => (x.value.trim() === '' ? null : Number(x.value)));
+        const upd = () => {
+          const [s, d] = read();
+          if (s && d && s > d && s >= 50 && d >= 20) {
+            const lv = bpLevelOf(s, d);
+            live.innerHTML = `<div class="bp-live bp-l${lv}">${bpBadge(lv)}${lv >= 3 ? `<p>${esc(BP_LEVELS[3].text)}</p>${emergency}` : ''}</div>`;
+          } else live.innerHTML = '';
+        };
+        ins.forEach((x) => x.addEventListener('input', upd));
+        upd();
+        setTimeout(() => ins[0].focus(), 50);
+        box.querySelector('[data-go]').onclick = () => {
+          const [s, d, p] = read();
+          if (!s || !d || s < 50 || s > 300 || d < 20 || d > 200) { toast('Bitte beide Werte eintragen (oben und unten).'); return; }
+          if (s <= d) { toast('Der obere Wert muss größer als der untere sein – bitte prüfen.'); return; }
+          if (p != null && (p < 20 || p > 250)) { toast('Der Puls sieht ungewöhnlich aus – bitte prüfen.'); return; }
+          data.m[i] = [s, d, p];
+          if (i === 0) showWait(); else showMore();
+        };
+        const sk = box.querySelector('[data-skip]');
+        if (sk) sk.onclick = () => { data.m.length = 1; showMore(); };
+      };
+      const showWait = () => {
+        box.innerHTML = `<div class="bp-timer"><p>Sitzen bleiben, Arm locker lassen.</p><b data-cd>1:00</b><div class="bp-tbar"><span data-cd-bar></span></div><small>Dann die zweite Messung.</small></div>
+          <div class="modal-actions"><button type="button" class="btn" data-skip>Ohne 2. Messung weiter</button><button type="button" class="btn primary" data-go>Jetzt 2. Messung</button></div>`;
+        box.querySelector('[data-go]').onclick = () => showInput(1);
+        box.querySelector('[data-skip]').onclick = () => { stopTimer(); data.m.length = 1; showMore(); };
+        countdown(60, box, () => { navigator.vibrate?.(200); showInput(1); });
+      };
+      const showMore = () => {
+        stopTimer();
+        const whenDefault = slotAt && late ? slotAt : Date.now();
+        const dt = new Date(whenDefault - new Date(whenDefault).getTimezoneOffset() * 60e3).toISOString().slice(0, 16);
+        box.innerHTML = `<h3 class="bp-mh">Wie geht es dir?</h3>
+          <fieldset class="bp-fs"><legend>Warnzeichen – alles ankreuzen, was gerade zutrifft</legend>
+            ${BP_SYMPTOMS.map(([k, t]) => `<label class="bp-check"><input type="checkbox" value="${k}"${data.symptoms.includes(k) ? ' checked' : ''}><span>${esc(t)}</span></label>`).join('')}
+          </fieldset>
+          <fieldset class="bp-fs"><legend>Kindsbewegungen</legend><div class="bp-radios">
+            ${Object.entries(BP_MOVES).map(([k, t]) => `<label><input type="radio" name="bpmv" value="${k}"${data.movements === k ? ' checked' : ''}><span>${esc(t)}</span></label>`).join('')}</div></fieldset>
+          <fieldset class="bp-fs"><legend>Wassereinlagerungen (Gesicht, Hände, Beine)</legend><div class="bp-radios">
+            ${Object.entries(BP_EDEMA).map(([k, t]) => `<label><input type="radio" name="bped" value="${k}"${data.edema === k ? ' checked' : ''}><span>${esc(t)}</span></label>`).join('')}</div></fieldset>
+          <div class="bp-row2">
+            <label class="field"><span>Gewicht (kg, optional)</span><input type="number" inputmode="decimal" step="0.1" min="30" max="250" id="bp-weight"></label>
+            <label class="field"><span>Gemessen um</span><input type="datetime-local" id="bp-when" value="${dt}"></label>
+          </div>
+          <label class="field"><span>Medikamente (Name, Dosis, Uhrzeit)</span><input type="text" maxlength="300" id="bp-meds" value="${esc(st.meds)}" placeholder="z. B. nach ärztlicher Verordnung"></label>
+          <label class="field"><span>Notiz (optional)</span><input type="text" maxlength="1000" id="bp-note" placeholder="Besonderheiten, Messung im Liegen, …"></label>
+          <div class="modal-actions"><button type="button" class="btn" data-back>Zurück</button><button type="button" class="btn primary" data-save>Speichern</button></div>`;
+        box.querySelector('[data-back]').onclick = () => showInput(data.m.length - 1);
+        box.querySelector('[data-save]').onclick = save;
+      };
+      const save = async () => {
+        const btn = box.querySelector('[data-save]');
+        data.symptoms = [...box.querySelectorAll('.bp-check input:checked')].map((x) => x.value);
+        data.movements = box.querySelector('input[name=bpmv]:checked')?.value || null;
+        data.edema = box.querySelector('input[name=bped]:checked')?.value || null;
+        const w = $('#bp-weight', box).value.trim();
+        const when = Date.parse($('#bp-when', box).value) || Date.now();
+        if (when > Date.now() + 5 * 60e3) { toast('Der Zeitpunkt liegt in der Zukunft – bitte prüfen.'); return; }
+        const [a, b] = data.m;
+        const row = {
+          measured_at: new Date(when).toISOString(), slot_at: slotAt ? new Date(slotAt).toISOString() : null,
+          sys1: a[0], dia1: a[1], pulse1: a[2], sys2: b ? b[0] : null, dia2: b ? b[1] : null, pulse2: b ? b[2] : null,
+          weight: w ? Number(w.replace(',', '.')) : null, symptoms: data.symptoms, edema: data.edema, movements: data.movements,
+          meds: $('#bp-meds', box).value.trim() || null, note: $('#bp-note', box).value.trim() || null,
+        };
+        btn.disabled = true;
+        try {
+          const saved = must(await sb.from('bp_readings').insert(row).select().single());
+          const r = mapBpReading(saved);
+          state.bp.readings = [r, ...state.bp.readings.filter((x) => x.id !== r.id)].sort((x, y) => (y.at - x.at) || (y.id - x.id));
+          if (bpUrgent(r)) sb.functions.invoke('push', { body: { action: 'bpAlert', readingId: r.id } }).catch(() => {});
+          showResult(r);
+          if (state.tab === 'start' || state.tab === 'blutdruck') render();
+        } catch (e) { btn.disabled = false; toast(e.message); }
+      };
+      const showResult = (r) => {
+        const lv = bpLevel(r), warn = bpWarnings(r);
+        box.innerHTML = `<div class="bp-result bp-l${lv}">
+            <div class="bp-res-vals">${r.m.map(([s, d, p], i) => `<div><small>${i + 1}. Messung</small><b>${s}/${d}</b>${p ? `<span>Puls ${p}</span>` : ''}</div>`).join('')}</div>
+            ${bpBadge(lv)}
+            <p>${esc(BP_LEVELS[lv].text)}</p>
+          </div>
+          ${warn.length ? `<div class="bp-warnbox"><b>⚠️ Warnzeichen eingetragen</b><ul>${warn.map((x) => `<li>${esc(x)}</li>`).join('')}</ul><p>Warnzeichen können auch dann wichtig sein, wenn der Blutdruck nicht erhöht ist – bitte zeitnah ärztlich abklären lassen (Praxis oder Klinik anrufen).</p></div>` : ''}
+          ${lv >= 3 || warn.length ? emergency : ''}
+          ${lv >= 3 || warn.length ? '<p class="hint">Die anderen in der Familie bekommen eine Benachrichtigung.</p>' : ''}
+          <div class="modal-actions"><button type="button" class="btn primary" data-close>Fertig</button></div>`;
+      };
+      showInfo();
+      modal.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) stopTimer(); });
+    },
+  });
+}
+
+/* --- Einzelne Messung ansehen --- */
+function openBpReading(r) {
+  const lv = bpLevel(r), warn = bpWarnings(r), by = r.by ? userById(r.by) : null;
+  openModal(`<div class="modal-head"><h2>${esc(bpDate(r.at))}, ${bpTime(r.at)}</h2><button class="icon-btn" data-close aria-label="Schließen">✕</button></div>
+    <p class="bp-sub">${esc(bpSswText(r.at))} · ${r.slotAt ? `geplante Messung ${bpTime(r.slotAt)} Uhr` : 'außerplanmäßig'}${by ? ` · eingetragen von ${esc(by.firstName)}` : ''}</p>
+    <div class="bp-result bp-l${lv}">
+      <div class="bp-res-vals">${r.m.map(([s, d, p], i) => `<div><small>${i + 1}. Messung</small><b>${s}/${d}</b>${p ? `<span>Puls ${p}</span>` : ''}</div>`).join('')}</div>
+      ${bpBadge(lv)}<p>${esc(BP_LEVELS[lv].text)}</p>
+    </div>
+    ${warn.length ? `<div class="bp-warnbox"><b>⚠️ Warnzeichen</b><ul>${warn.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+    <dl class="bp-dl">
+      <dt>Kindsbewegungen</dt><dd>${r.movements ? esc(BP_MOVES[r.movements]) : '–'}</dd>
+      <dt>Wassereinlagerungen</dt><dd>${r.edema ? esc(BP_EDEMA[r.edema]) : '–'}</dd>
+      <dt>Gewicht</dt><dd>${r.weight != null ? esc(String(r.weight).replace('.', ',')) + ' kg' : '–'}</dd>
+      <dt>Medikamente</dt><dd>${r.meds ? esc(r.meds) : '–'}</dd>
+      <dt>Notiz</dt><dd>${r.note ? esc(r.note) : '–'}</dd>
+    </dl>
+    <div class="modal-actions"><button type="button" class="btn danger" data-del>Löschen</button><button type="button" class="btn primary" data-close>Schließen</button></div>`, {
+    onMount(modal, close) {
+      modal.querySelector('[data-del]').onclick = async () => {
+        if (!(await dsAsk('Diese Messung wirklich löschen? Sie fehlt dann auch im Bericht für die Ärztin.', { yes: 'Löschen', danger: true }))) return;
+        try {
+          must(await sb.from('bp_readings').delete().eq('id', r.id));
+          state.bp.readings = state.bp.readings.filter((x) => x.id !== r.id);
+          close(); render();
+        } catch (e) { toast(e.message); }
+      };
+    },
+  });
+}
+
+/* --- Seite: Verlauf & Auswertung --- */
+function bpRangeReadings(days = bpState.range) {
+  const all = state.bp.readings;
+  if (!days) return all;
+  const from = bpDay(Date.now()).getTime() - (days - 1) * 864e5;
+  return all.filter((r) => r.at >= from);
+}
+function bpStats(list) {
+  if (!list.length) return null;
+  const maxS = list.reduce((a, r) => (bpMax(r).sys > bpMax(a).sys ? r : a));
+  const maxD = list.reduce((a, r) => (bpMax(r).dia > bpMax(a).dia ? r : a));
+  const singles = list.flatMap((r) => r.m);
+  const avg = (i) => Math.round(singles.reduce((a, x) => a + x[i], 0) / singles.length);
+  const pulses = singles.map((x) => x[2]).filter(Boolean);
+  const counts = [0, 0, 0, 0];
+  list.forEach((r) => counts[bpLevel(r)]++);
+  // Planerfüllung: geplante Termine seit der ersten Messung im Zeitraum
+  const first = Math.min(...list.map((r) => r.at));
+  let due = 0, done = 0;
+  for (let d = bpDay(first).getTime(); d <= Date.now(); d += 864e5) {
+    bpSlotsOf(d + 3 * 3600e3).forEach((s) => { if (s.status === 'done' || s.status === 'missed') { due++; if (s.status === 'done') done++; } });
+  }
+  const weights = list.filter((r) => r.weight != null).sort((a, b) => a.at - b.at);
+  return {
+    n: list.length, maxS, maxD, avgS: avg(0), avgD: avg(1), pulse: pulses.length ? Math.round(pulses.reduce((a, b) => a + b, 0) / pulses.length) : null,
+    counts, due, done, warn: list.filter((r) => bpWarnings(r).length).length,
+    weight: weights.length ? { first: weights[0].weight, last: weights[weights.length - 1].weight } : null,
+  };
+}
+function bpChartSvg(list) {
+  const pts = list.slice().sort((a, b) => a.at - b.at);
+  if (pts.length < 2) return '<p class="hint bp-nochart">Für die Kurve braucht es mindestens zwei Messungen.</p>';
+  const W = 340, H = 190, L = 30, R = 8, T = 10, B = 22;
+  const t0 = pts[0].at, t1 = pts[pts.length - 1].at, span = Math.max(1, t1 - t0);
+  const vals = pts.flatMap((r) => [bpMax(r).sys, bpMax(r).dia]);
+  const lo = Math.min(50, Math.floor(Math.min(...vals) / 10) * 10 - 10), hi = Math.max(170, Math.ceil(Math.max(...vals) / 10) * 10 + 10);
+  const x = (t) => L + ((t - t0) / span) * (W - L - R);
+  const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  const COL = ['#3aa655', '#e0b100', '#ef7d10', '#d62f2f'];
+  const ref = [[160, '#d62f2f', '160'], [140, '#ef7d10', '140'], [135, '#e0b100', '135'], [110, '#d62f2f', '110'], [90, '#ef7d10', '90'], [85, '#e0b100', '85']];
+  const grid = ref.filter(([v]) => v > lo && v < hi).map(([v, c, t]) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${c}" stroke-dasharray="3 3" stroke-width="1" opacity=".55"/><text x="${L - 3}" y="${y(v) + 3}" text-anchor="end" fill="${c}">${t}</text>`).join('');
+  const line = (k) => pts.map((r, i) => `${i ? 'L' : 'M'}${x(r.at).toFixed(1)},${y(bpMax(r)[k]).toFixed(1)}`).join('');
+  const dots = (k) => pts.map((r) => `<circle cx="${x(r.at).toFixed(1)}" cy="${y(bpMax(r)[k]).toFixed(1)}" r="3.2" fill="${COL[bpLevelOf(k === 'sys' ? bpMax(r).sys : 0, k === 'dia' ? bpMax(r).dia : 0)]}" stroke="#14161c" stroke-width="1"/>`).join('');
+  const days = Math.round(span / 864e5);
+  const ticks = [t0, t0 + span / 2, t1].map((t) => `<text x="${x(t)}" y="${H - 6}" text-anchor="middle" fill="currentColor" opacity=".7">${new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })}${days < 2 ? ' ' + bpTime(t) : ''}</text>`).join('');
+  return `<svg class="bp-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Verlauf der Höchstwerte je Messung">
+    ${grid}
+    <path d="${line('sys')}" fill="none" stroke="#c0392b" stroke-width="2"/>
+    <path d="${line('dia')}" fill="none" stroke="#2f6fd6" stroke-width="2"/>
+    ${dots('sys')}${dots('dia')}${ticks}
+  </svg>
+  <p class="bp-legend"><span class="sw sys"></span>oben (systolisch) <span class="sw dia"></span>unten (diastolisch) · Punkte farbig nach Einordnung · je Messung der höhere Wert</p>`;
+}
+
+function renderBp(view) {
+  if (!bpOn()) { state.tab = 'start'; render(); return; }
+  if (!bpEnsureLoaded(() => { if (state.tab === 'blutdruck') render(); })) { view.innerHTML = '<div class="empty"><p>Lade Blutdruck-Protokoll …</p></div>'; return; }
+  const st = state.bp.settings;
+  const list = bpRangeReadings();
+  const s = bpStats(list);
+  const due = st.dueDate.split('-').reverse().join('.');
+  const toDue = Math.round((new Date(...st.dueDate.split('-').map((x, i) => Number(x) - (i === 1 ? 1 : 0))) - bpDay(Date.now())) / 864e5);
+  const groups = [];
+  bpRangeReadings().forEach((r) => {
+    const k = bpDay(r.at).getTime();
+    let g = groups[groups.length - 1];
+    if (!g || g.k !== k) groups.push(g = { k, items: [] });
+    g.items.push(r);
+  });
+  const stat = (lbl, val, sub = '', cls = '') => `<div class="bp-stat ${cls}"><small>${lbl}</small><b>${val}</b>${sub ? `<span>${sub}</span>` : ''}</div>`;
+  view.innerHTML = `<div class="bp-page">
+    <button type="button" class="bp-back" data-bp-back>‹ Dashboard</button>
+    ${bpCardHtml({ page: true })}
+
+    <section class="bp-sec bp-info">
+      <div class="bp-sec-head"><h3>🏥 Ärztliche Vorgaben & Befunde</h3><button type="button" class="btn small" data-bp-set>⚙️ Einstellungen</button></div>
+      ${st.doctorNotes ? `<p class="bp-notes">${esc(st.doctorNotes)}</p>` : `<p class="hint">Noch nichts eingetragen. Ärztliche Vorgaben haben immer Vorrang vor allem, was die App anzeigt.</p>`}
+      <details class="bp-unknown"><summary>Noch offen bzw. unbekannt (bitte nicht als unauffällig werten)</summary><ul>${BP_UNKNOWN.map((u) => `<li>${esc(u)}</li>`).join('')}</ul><p class="hint">Sobald etwas bekannt ist, unter ⚙️ bei „Ärztliche Vorgaben & Befunde“ eintragen.</p></details>
+      <p class="bp-due">👶 Juna Malou · Termin ${esc(due)} · ${esc(bpSswText(Date.now()))}${toDue > 0 ? ` · noch ${toDue} Tage` : ''}</p>
+    </section>
+
+    <section class="bp-sec">
+      <div class="bp-sec-head"><h3>📈 Verlauf</h3>
+        <div class="bp-range" role="group" aria-label="Zeitraum">${[[1, 'Heute'], [7, '7 Tage'], [30, '30 Tage'], [0, 'Alles']].map(([d, t]) => `<button type="button" data-range="${d}" class="${bpState.range === d ? 'on' : ''}">${t}</button>`).join('')}</div>
+      </div>
+      ${bpChartSvg(list)}
+      ${s ? `<div class="bp-stats">
+        ${stat('Höchster oberer Wert', `<span class="bp-t bp-l${bpLevelOf(bpMax(s.maxS).sys, 0)}">${bpMax(s.maxS).sys}</span>`, `${esc(bpDate(s.maxS.at))} ${bpTime(s.maxS.at)}`)}
+        ${stat('Höchster unterer Wert', `<span class="bp-t bp-l${bpLevelOf(0, bpMax(s.maxD).dia)}">${bpMax(s.maxD).dia}</span>`, `${esc(bpDate(s.maxD.at))} ${bpTime(s.maxD.at)}`)}
+        ${stat('Durchschnitt', `${s.avgS}/${s.avgD}`, 'nur zur Orientierung')}
+        ${stat('Puls Ø', s.pulse ?? '–')}
+        ${stat('Messungen', s.n, s.due ? `geplant erledigt: ${s.done}/${s.due}` : '')}
+        ${stat('Mit Warnzeichen', s.warn, '', s.warn ? 'warn' : '')}
+        ${s.weight ? stat('Gewicht', `${String(s.weight.last).replace('.', ',')} kg`, s.weight.first !== s.weight.last ? `${s.weight.last >= s.weight.first ? '+' : ''}${String(Math.round((s.weight.last - s.weight.first) * 10) / 10).replace('.', ',')} kg im Zeitraum` : '') : ''}
+      </div>
+      <div class="bp-dist">${s.counts.map((c, i) => c ? `<span class="bp-l${i}" style="flex:${c}" title="${esc(BP_LEVELS[i].label)}: ${c}">${c}</span>` : '').join('')}</div>
+      <p class="bp-legend">${BP_LEVELS.map((L, i) => `<span class="bp-key bp-l${i}"></span>${esc(L.short)}`).join(' ')}</p>
+      <p class="hint">Einzelne hohe Werte zählen immer – sie werden nicht durch den Durchschnitt „ausgeglichen“.</p>` : '<p class="hint">In diesem Zeitraum gibt es noch keine Messungen.</p>'}
+    </section>
+
+    <section class="bp-sec">
+      <div class="bp-sec-head"><h3>📋 Tagebuch</h3><button type="button" class="btn small" data-bp-export>📤 Für Arzttermin</button></div>
+      ${groups.length ? groups.map((g) => `<div class="bp-daygroup"><div class="bp-dayhead">${esc(bpDate(g.k))} <span>${esc(bpSswText(g.k))}</span></div>
+        ${g.items.map((r) => { const lv = bpLevel(r), w = bpWarnings(r); return `<button type="button" class="bp-entry bp-l${lv}" data-bp-id="${r.id}">
+          <span class="bp-e-time">${bpTime(r.at)}<small>${r.slotAt ? 'geplant' : 'extra'}</small></span>
+          <span class="bp-e-vals"><b>${esc(bpVal(r))}</b><small>${r.m.map((x) => x[2]).filter(Boolean).length ? 'Puls ' + r.m.map((x) => x[2]).filter(Boolean).join(' · ') : ''}${r.weight != null ? ` · ${String(r.weight).replace('.', ',')} kg` : ''}</small></span>
+          <span class="bp-e-lv">${BP_LEVELS[lv].ico}${w.length ? ' ⚠️' : ''}</span></button>`; }).join('')}</div>`).join('') : '<p class="hint">Noch keine Einträge.</p>'}
+      <p class="hint">Alle Messungen bleiben gespeichert und können jederzeit für Arzttermine angezeigt oder exportiert werden.</p>
+    </section>
+
+    <section class="bp-sec">
+      <div class="bp-sec-head"><h3>ℹ️ Richtig messen & Grenzwerte</h3></div>
+      <ul class="bp-howto small">${BP_HOWTO.map(([i, t]) => `<li><span>${i}</span><p>${t}</p></li>`).join('')}</ul>
+      <div class="bp-levels">${BP_LEVELS.map((L, i) => `<div class="bp-lvrow bp-l${i}"><b>${L.ico} ${esc(L.short)}</b><span>${esc(L.label)}</span></div>`).join('')}</div>
+      <p class="hint">Oberer und unterer Wert werden getrennt betrachtet – es reicht, wenn einer der beiden die Grenze erreicht. Warnzeichen (Kopfschmerzen, Sehstörungen, Oberbauchschmerzen, auffällige Wassereinlagerungen, neue Übelkeit, Atemnot, weniger Kindsbewegungen) können auch bei unauffälligem Blutdruck wichtig sein.</p>
+    </section>
+  </div>`;
+  bindBpCard(view);
+  view.querySelector('[data-bp-back]').onclick = () => setTab('start');
+  view.querySelector('[data-bp-set]').onclick = openBpSettings;
+  view.querySelector('[data-bp-export]').onclick = openBpExport;
+  view.querySelectorAll('[data-range]').forEach((b) => { b.onclick = () => { bpState.range = Number(b.dataset.range); render(); }; });
+  view.querySelectorAll('[data-bp-id]').forEach((b) => {
+    b.onclick = () => { const r = state.bp.readings.find((x) => String(x.id) === b.dataset.bpId); if (r) openBpReading(r); };
+  });
+}
+
+/* --- Einstellungen --- */
+function openBpSettings() {
+  const st = state.bp.settings;
+  const members = state.users || [];
+  let times = st.times.slice();
+  const timesHtml = () => times.map((t, i) => `<span class="bp-time"><input type="time" value="${t}" data-ti="${i}"><button type="button" class="icon-btn" data-trm="${i}" aria-label="Uhrzeit entfernen">✕</button></span>`).join('');
+  openModal(`<div class="modal-head"><h2>⚙️ Blutdruck</h2><button class="icon-btn" data-close aria-label="Schließen">✕</button></div>
+    <div class="form">
+      <label class="bp-check"><input type="checkbox" id="bps-active"${st.active ? ' checked' : ''}><span><b>Erinnerungen aktiv</b> – ausschalten z. B. während eines Klinikaufenthalts</span></label>
+      <div class="field"><span>Messzeiten</span><div class="bp-times" id="bps-times">${timesHtml()}</div><button type="button" class="btn small" id="bps-add">＋ Uhrzeit</button></div>
+      <label class="field"><span>Erinnerung vorher</span><select id="bps-lead">${[5, 10, 15].map((m) => `<option value="${m}"${st.leadMin === m ? ' selected' : ''}>${m} Minuten vorher</option>`).join('')}</select></label>
+      <fieldset class="field bp-fs"><legend>Erinnerungen bekommen</legend>
+        ${members.map((u) => `<label class="bp-check"><input type="checkbox" value="${u.id}" data-notify${!st.notify || st.notify.includes(u.id) ? ' checked' : ''}><span>${esc(u.firstName)}</span></label>`).join('')}</fieldset>
+      <label class="field"><span>Errechneter Geburtstermin</span><input type="date" id="bps-due" value="${esc(st.dueDate)}"></label>
+      <label class="field"><span>Telefon Klinik / Kreißsaal</span><input type="tel" id="bps-phone" maxlength="40" value="${esc(st.clinicPhone)}" placeholder="für den Anruf-Knopf"></label>
+      <label class="field"><span>Medikamente (Vorschlag beim Messen)</span><input type="text" id="bps-meds" maxlength="500" value="${esc(st.meds)}" placeholder="nur nach ärztlicher Verordnung"></label>
+      <label class="field"><span>Ärztliche Vorgaben & Befunde</span><textarea id="bps-notes" maxlength="3000" placeholder="z. B. Blutwerte vom …, Urin, Kontrolltermine, Medikation, Präeklampsie ausgeschlossen ja/nein">${esc(st.doctorNotes)}</textarea></label>
+    </div>
+    <div class="modal-actions"><button type="button" class="btn" data-close>Abbrechen</button><button type="button" class="btn primary" id="bps-save">Speichern</button></div>`, {
+    onMount(modal, close) {
+      const tbox = $('#bps-times', modal);
+      const sync = () => { times = [...tbox.querySelectorAll('[data-ti]')].map((x) => x.value).filter(Boolean); };
+      const redraw = () => {
+        tbox.innerHTML = timesHtml();
+        tbox.querySelectorAll('[data-trm]').forEach((b) => { b.onclick = () => { sync(); if (times.length <= 1) { toast('Mindestens eine Messzeit.'); return; } times.splice(Number(b.dataset.trm), 1); redraw(); }; });
+      };
+      redraw();
+      $('#bps-add', modal).onclick = () => { sync(); if (times.length >= 8) return; times.push('12:00'); redraw(); };
+      $('#bps-save', modal).onclick = async () => {
+        sync();
+        const uniq = [...new Set(times)].sort();
+        const notify = [...modal.querySelectorAll('[data-notify]')].filter((x) => x.checked).map((x) => x.value);
+        const row = {
+          active: $('#bps-active', modal).checked, times: uniq, lead_min: Number($('#bps-lead', modal).value),
+          notify: notify.length === members.length ? null : notify,
+          due_date: $('#bps-due', modal).value || BP_DEFAULT.dueDate, clinic_phone: $('#bps-phone', modal).value.trim() || null,
+          meds: $('#bps-meds', modal).value.trim() || null, doctor_notes: $('#bps-notes', modal).value.trim() || null,
+          person: st.person, updated_at: new Date().toISOString(),
+        };
+        if (!uniq.length) { toast('Mindestens eine Messzeit.'); return; }
+        try {
+          const saved = must(await sb.from('bp_settings').upsert(row, { onConflict: 'family_id' }).select().single());
+          state.bp.settings = mapBpSettings(saved);
+          close(); toast('Gespeichert.'); render();
+        } catch (e) { toast(e.message); }
+      };
+    },
+  });
+}
+
+/* --- Export für Arzttermine --- */
+function bpCsv(list) {
+  const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const head = ['Datum', 'Uhrzeit', 'SSW', 'Art', 'Sys 1', 'Dia 1', 'Puls 1', 'Sys 2', 'Dia 2', 'Puls 2', 'Einordnung', 'Warnzeichen', 'Wassereinlagerungen', 'Kindsbewegungen', 'Gewicht kg', 'Medikamente', 'Notiz'];
+  const rows = list.slice().sort((a, b) => a.at - b.at).map((r) => {
+    const [a, b] = r.m;
+    return [new Date(r.at).toLocaleDateString('de-DE'), bpTime(r.at), bpSswText(r.at).replace('SSW ', ''), r.slotAt ? `geplant ${bpTime(r.slotAt)}` : 'außerplanmäßig',
+      a[0], a[1], a[2] ?? '', b ? b[0] : '', b ? b[1] : '', b ? b[2] ?? '' : '', BP_LEVELS[bpLevel(r)].label, bpWarnings(r).join(', '),
+      r.edema ? BP_EDEMA[r.edema] : '', r.movements ? BP_MOVES[r.movements] : '', r.weight != null ? String(r.weight).replace('.', ',') : '', r.meds, r.note].map(q).join(';');
+  });
+  return '﻿' + [head.map(q).join(';'), ...rows].join('\r\n');
+}
+function bpReport(list) {
+  const st = state.bp.settings;
+  const s = bpStats(list);
+  const lines = [`Blutdruck-Protokoll – Stand ${new Date().toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}`,
+    `Errechneter Termin: ${st.dueDate.split('-').reverse().join('.')} · aktuell ${bpSswText(Date.now())}`,
+    'Diagnose: Schwangerschaftsinduzierte Hypertonie (SIH), festgestellt am 10.12.2026 (26+4 SSW)', ''];
+  if (s) {
+    lines.push(`Messungen: ${s.n}${s.due ? ` (geplant erledigt ${s.done}/${s.due})` : ''}`,
+      `Höchstwert oben: ${bpMax(s.maxS).sys} (${bpDate(s.maxS.at)} ${bpTime(s.maxS.at)}) · unten: ${bpMax(s.maxD).dia} (${bpDate(s.maxD.at)} ${bpTime(s.maxD.at)})`,
+      `Durchschnitt: ${s.avgS}/${s.avgD}${s.pulse ? ` · Puls Ø ${s.pulse}` : ''}`,
+      `Einordnung: ${BP_LEVELS.map((L, i) => `${L.short}: ${s.counts[i]}`).join(' · ')}`, `Einträge mit Warnzeichen: ${s.warn}`, '');
+  }
+  let day = null;
+  list.slice().sort((a, b) => a.at - b.at).forEach((r) => {
+    const k = new Date(r.at).toLocaleDateString('de-DE');
+    if (k !== day) { day = k; lines.push(`${bpDate(r.at)} (${bpSswText(r.at)})`); }
+    const w = bpWarnings(r);
+    lines.push(`  ${bpTime(r.at)} ${bpVal(r)}${r.m.some((x) => x[2]) ? ` P ${r.m.map((x) => x[2] || '–').join('/')}` : ''} – ${BP_LEVELS[bpLevel(r)].label}${r.slotAt ? '' : ' (extra)'}${w.length ? ` – ⚠️ ${w.join(', ')}` : ''}${r.weight != null ? ` – ${r.weight} kg` : ''}${r.meds ? ` – Med.: ${r.meds}` : ''}${r.note ? ` – ${r.note}` : ''}`);
+  });
+  if (st.doctorNotes) lines.push('', 'Ärztliche Vorgaben & Befunde:', st.doctorNotes);
+  lines.push('', 'Hinweis: Selbst gemessene Werte (Oberarm, Heimgerät). Dokumentation, keine Diagnose.');
+  return lines.join('\n');
+}
+function openBpExport() {
+  let days = 0;
+  openModal(`<div class="modal-head"><h2>📤 Für den Arzttermin</h2><button class="icon-btn" data-close aria-label="Schließen">✕</button></div>
+    <p class="hint">Zeig die Liste direkt in der Praxis – oder schick sie als Text oder Tabelle (CSV für Excel).</p>
+    <div class="bp-range" role="group">${[[7, '7 Tage'], [14, '14 Tage'], [30, '30 Tage'], [0, 'Alles']].map(([d, t]) => `<button type="button" data-xr="${d}" class="${d === days ? 'on' : ''}">${t}</button>`).join('')}</div>
+    <pre class="bp-report" id="bp-report"></pre>
+    <div class="modal-actions"><button type="button" class="btn" id="bp-csv">📊 Tabelle (CSV)</button><button type="button" class="btn primary" id="bp-share">📤 Text teilen</button></div>`, {
+    cls: 'bp-modal',
+    onMount(modal) {
+      const upd = () => {
+        $('#bp-report', modal).textContent = bpReport(bpRangeReadings(days));
+        modal.querySelectorAll('[data-xr]').forEach((b) => b.classList.toggle('on', Number(b.dataset.xr) === days));
+      };
+      modal.querySelectorAll('[data-xr]').forEach((b) => { b.onclick = () => { days = Number(b.dataset.xr); upd(); }; });
+      upd();
+      $('#bp-share', modal).onclick = async () => {
+        const text = bpReport(bpRangeReadings(days));
+        try {
+          if (navigator.share) await navigator.share({ title: 'Blutdruck-Protokoll', text });
+          else { await navigator.clipboard.writeText(text); toast('Text kopiert.'); }
+        } catch { /* abgebrochen */ }
+      };
+      $('#bp-csv', modal).onclick = async () => {
+        const name = `blutdruck-${new Date().toISOString().slice(0, 10)}.csv`;
+        const file = new File([bpCsv(bpRangeReadings(days))], name, { type: 'text/csv' });
+        try {
+          if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: 'Blutdruck-Protokoll' }); return; }
+        } catch { return; }
+        const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      };
+    },
+  });
+}
+
+/* -------------------------------------------------------------------------
  * Rendering & Navigation
  * ---------------------------------------------------------------------- */
 
@@ -9504,6 +10173,7 @@ function render() {
   syncLocWatch();
   switch (state.tab) {
     case 'karte': return renderMap(view);
+    case 'blutdruck': return renderBp(view);
     case 'start': return renderAustausch(view);
     case 'einstellungen': return renderSettings(view);
     case 'notizen': return renderNotes(view);
@@ -9703,6 +10373,8 @@ function startRealtime() {
       await loadMapData().catch(() => {});
       if (state.tab === 'karte' || state.tab === 'start') render();
     })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'bp_readings' }, () => bpRemoteChange())
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'bp_settings' }, () => bpRemoteChange())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'strike_rules' }, ({ new: row }) => {
       upsertBy(state.rules, mapRule(row));
       if (state.tab === 'schande') render();
@@ -9780,6 +10452,7 @@ async function startApp() {
   }
   renderProfileButton();
   render();
+  if (state.openBpMeasure) { state.openBpMeasure = false; if (bpOn()) bpOpenDue(); }
   checkVerdicts();
   syncDiaryButton();
   if (hsvEnabled()) { state.hsvRequested = true; loadHsv(); }
@@ -9830,6 +10503,7 @@ async function init() {
   if (params.get('msg')) state.highlight = params.get('msg');
   if (params.get('note')) state.openNote = params.get('note');
   if (params.get('event')) state.openEvent = params.get('event');
+  if (params.get('messen')) state.openBpMeasure = true;
 
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch((e) => console.warn('SW-Registrierung fehlgeschlagen', e));
