@@ -4008,19 +4008,53 @@ async function drawRegionMap() {
   for (const pl of regionData.places) if (!byName.has(pl[0])) byName.set(pl[0], pl);
   const rw = zoomDeg >= 6 ? 1 : 2;
   const MAIN_AB = /^A(1|2|3|4|5|6|7|8|9|215|24|20|14|13|11)$/;
-  const seg = (ax, ay, bx, by, flip) => {
-    const o = ctx.lineWidth % 2 ? 0.5 : 0; // ungerade Breiten auf Pixelmitte → scharfe Linien
-    ax += o; ay += o; bx += o; by += o;
-    ctx.beginPath(); ctx.moveTo(ax, ay);
-    if (flip) { ctx.lineTo(ax, by); } else { ctx.lineTo(bx, ay); }
-    ctx.lineTo(bx, by); ctx.stroke();
+  // Eckigen Weg wählen, der möglichst über Land führt (nicht quer übers Wasser)
+  const wet = (x, y) => (x < 0 || y < 0 || x >= W || y >= H ? 0 : isLand(x, y) ? 0 : 1);
+  const wetLen = (pts) => {
+    let n = 0;
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, ay] = pts[i - 1], [bx, by] = pts[i];
+      const steps = Math.max(Math.abs(bx - ax), Math.abs(by - ay));
+      for (let k = 0; k <= steps; k++) n += wet(ax + ((bx - ax) * k) / (steps || 1), ay + ((by - ay) * k) / (steps || 1));
+    }
+    return n;
   };
+  const landPath = (a, b, flip) => {
+    const [ax, ay] = a, [bx, by] = b;
+    const cands = [flip ? [a, [ax, by], b] : [a, [bx, ay], b], flip ? [a, [bx, ay], b] : [a, [ax, by], b]];
+    for (const t of [0.25, 0.5, 0.75]) {
+      const mx = Math.round(ax + (bx - ax) * t), my = Math.round(ay + (by - ay) * t);
+      cands.push([a, [mx, ay], [mx, by], b], [a, [ax, my], [bx, my], b]);
+    }
+    // nichts passt? Dann auch Umwege leicht außerhalb des Rechtecks probieren
+    let best = cands[0], bw = wetLen(best);
+    for (const c of cands.slice(1)) { if (!bw) break; const w = wetLen(c); if (w < bw) { best = c; bw = w; } }
+    if (bw) {
+      const span = Math.max(Math.abs(bx - ax), Math.abs(by - ay)) * 0.4 + 4;
+      for (const d of [span / 2, span]) {
+        for (const vx of [Math.max(ax, bx) + d, Math.min(ax, bx) - d].map(Math.round)) {
+          const c = [a, [vx, ay], [vx, by], b]; const w = wetLen(c); if (w < bw) { best = c; bw = w; }
+        }
+        for (const hy of [Math.max(ay, by) + d, Math.min(ay, by) - d].map(Math.round)) {
+          const c = [a, [ax, hy], [bx, hy], b]; const w = wetLen(c); if (w < bw) { best = c; bw = w; }
+        }
+      }
+    }
+    return best;
+  };
+  const routes = [];
+  for (const [num, ...chain] of RM_AUTOBAHN) {
+    if (zoomDeg >= 6 && !MAIN_AB.test(num)) continue;
+    const pts = chain.map((n) => byName.get(n)).filter(Boolean).map((pl) => P(pl[1], pl[2]).map(Math.round));
+    for (let i = 1; i < pts.length; i++) routes.push(landPath(pts[i - 1], pts[i], i % 2 === 0));
+  }
   for (const pass of [[RM_PAL.cityD, rw + 2], [RM_PAL.route, rw]]) {
     ctx.strokeStyle = rgb(pass[0]); ctx.lineWidth = pass[1]; ctx.lineCap = 'square'; ctx.lineJoin = 'miter';
-    for (const [num, ...chain] of RM_AUTOBAHN) {
-      if (zoomDeg >= 6 && !MAIN_AB.test(num)) continue;
-      const pts = chain.map((n) => byName.get(n)).filter(Boolean).map((pl) => P(pl[1], pl[2]).map(Math.round));
-      for (let i = 1; i < pts.length; i++) seg(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], i % 2 === 0);
+    const o = ctx.lineWidth % 2 ? 0.5 : 0; // ungerade Breiten auf Pixelmitte → scharfe Linien
+    for (const r of routes) {
+      ctx.beginPath(); ctx.moveTo(r[0][0] + o, r[0][1] + o);
+      for (const q of r.slice(1)) ctx.lineTo(q[0] + o, q[1] + o);
+      ctx.stroke();
     }
   }
   // Städte (rote Kästen) und Orte (blaue Punkte)
