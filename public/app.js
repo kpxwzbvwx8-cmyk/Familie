@@ -2416,7 +2416,8 @@ function renderAustausch(view) {
       </section>`;
     }).join('');
   }
-  view.innerHTML = banner + filterButtonHtml() + invitationCardsHtml() + list;
+  view.innerHTML = banner + filterButtonHtml() + reunionGadgetHtml() + invitationCardsHtml() + list;
+  bindReunionGadget(view);
   $('#open-handbook', view).addEventListener('click', openHandbook);
   $('#open-archive', view).addEventListener('click', openArchive);
   $('#start-filter', view).addEventListener('click', openStartFilter);
@@ -3350,6 +3351,8 @@ function setupMenu() {
  *  – Karte mit eigenem Standort; Standort teilen ist freiwillig
  * ---------------------------------------------------------------------- */
 
+const PAUSE_KINDS = { urlaub: ['🏖️', 'Urlaub'], krank: ['🤒', 'Krank'], sonst: ['⏸️', 'Pause'] };
+const pauseKind = (p) => PAUSE_KINDS[p?.kind] || PAUSE_KINDS.urlaub;
 const REUNION_DEFAULT = { traveler: null, leaveDay: 1, leaveTime: '05:00', arriveDay: 5, arriveTime: '16:00', since: '2025-07-01', homeLat: null, homeLng: null };
 const WEEKDAY_LONG = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
 // Pauschalen für den Durchhalte-Zähler (Arbeitstage pro Jahr)
@@ -3409,6 +3412,11 @@ const REUNION_QUOTES = {
     'Wieder vereint – das ist sehr effektiv! ❤️',
     'Kein Timer nötig – {name} ist da. Handy weg, Zeit genießen!',
     'Pause im Pokémon-Center: Herz und KP werden aufgefüllt.',
+  ],
+  krank: [
+    'Gute Besserung! Der Zähler wartet, bis wieder alle fit sind. 🍵',
+    'Heute heißt die Attacke „Erholung“. Sehr effektiv!',
+    'Ab ins Pokémon-Center – Tee, Decke, Sofa. Der Rest kann warten.',
   ],
   pause: [
     'Urlaub! Der Timer macht Pause – ihr hoffentlich auch. 🏖️',
@@ -3499,7 +3507,7 @@ function reunionStatus(now = new Date()) {
 
 function reunionQuote(st, now = new Date()) {
   const name = reunionTraveler()?.firstName || 'Er';
-  const pool = st.pause ? REUNION_QUOTES.pause : !st.apart ? REUNION_QUOTES.together : REUNION_QUOTES[Math.min(st.daysLeft, 4) >= 4 ? 'far' : st.daysLeft];
+  const pool = st.pause ? REUNION_QUOTES[st.pause.kind === 'krank' ? 'krank' : 'pause'] : !st.apart ? REUNION_QUOTES.together : REUNION_QUOTES[Math.min(st.daysLeft, 4) >= 4 ? 'far' : st.daysLeft];
   const seed = Math.floor(startOfDay(now).getTime() / 86400000);
   return pool[seed % pool.length].replaceAll('{name}', name);
 }
@@ -3560,9 +3568,9 @@ function renderMap(view) {
   const personal = Boolean(state.familyFeatures?.karte);
   view.innerHTML = `<div class="karte">
     ${personal ? `<section class="gear-card reunion ${st.apart ? 'apart' : 'together'}">
-      <div class="gear-head"><span class="gear-dot"></span>POKÉGEAR · ${st.pause ? 'URLAUB' : st.apart ? 'WIEDERSEHEN' : 'ZUSAMMEN'}<button type="button" class="gear-set" id="reunion-set" aria-label="Wiedersehen einstellen">⚙️</button></div>
+      <div class="gear-head"><span class="gear-dot"></span>POKÉGEAR · ${st.pause ? pauseKind(st.pause)[1].toUpperCase() : st.apart ? 'WIEDERSEHEN' : 'ZUSAMMEN'}<button type="button" class="gear-set" id="reunion-set" aria-label="Wiedersehen einstellen">⚙️</button></div>
       <div class="gear-screen">
-        <p class="gear-label">${st.pause ? `Urlaub! 🏖️ Zusammen noch` : st.apart ? `${esc(name)} ist wieder da in` : `${esc(name)} ist da! Nächste Abfahrt in`}</p>
+        <p class="gear-label">${st.pause ? `${pauseKind(st.pause)[1]} ${pauseKind(st.pause)[0]} Zusammen noch` : st.apart ? `${esc(name)} ist wieder da in` : `${esc(name)} ist da! Nächste Abfahrt in`}</p>
         <div class="countdown" data-countdown>
           <span><b data-cd="d">${cd.d}</b><small>Tage</small></span><i>:</i>
           <span><b data-cd="h">${pad2(cd.h)}</b><small>Std</small></span><i>:</i>
@@ -3584,42 +3592,75 @@ function renderMap(view) {
       <div class="gear-head"><span class="gear-dot"></span>DURCHGEHALTEN<button type="button" class="gear-set" id="endure-info" aria-label="Wie wird gezählt?">?</button></div>
       <div class="endure-body">
         <div class="endure-num"><b>${en.days}</b><span>Tage Trennung<br>tapfer überstanden</span></div>
-        <p class="hint">${en.paused ? `⏸️ Pausiert – Urlaub bis ${esc(formatDate(parseBirthday(en.paused.to)))} · ` : ''}${en.next ? `noch ${en.next.days - en.days} Tage bis zum ${esc(en.next.name)}` : 'alle Orden gesammelt! 🏆'}</p>
+        <p class="hint">${en.paused ? `⏸️ Pausiert – ${esc(pauseKind(en.paused)[1])} bis ${esc(formatDate(parseBirthday(en.paused.to)))} · ` : ''}${en.next ? `noch ${en.next.days - en.days} Tage bis zum ${esc(en.next.name)}` : 'alle Orden gesammelt! 🏆'}</p>
         <div class="badge-case">${ENDURE_BADGES.map((b) => `<span class="bc-slot" title="${esc(b.name)} · ${b.days} Tage">${badgeSvg(b.c, en.days >= b.days)}<small>${b.days}</small></span>`).join('')}</div>
-        <button type="button" class="btn small endure-pause" id="endure-pause">🏖️ Urlaub eintragen</button>
+        <button type="button" class="btn small endure-pause" id="endure-pause">⏸️ Aussetzer eintragen</button>
       </div>
     </section>` : ''}
 
     <section class="gear-card map-card">
-      <div class="gear-head"><span class="gear-dot"></span>KARTE</div>
+      <div class="gear-head"><span class="gear-dot"></span>KARTE<button type="button" class="gear-set" id="map-set" aria-label="Karte einstellen">⚙️</button></div>
       <div class="map-frame"><div id="pkmap" class="pkmap" role="img" aria-label="Regionskarte mit den Trainern"></div></div>
       <div class="dist-box" id="dist-box" hidden><span data-dist-text></span><button type="button" class="galileo-btn" id="galileo" aria-label="Galileo-Umrechnung" title="Galileo-Umrechnung">⚽</button></div>
       <p class="hint map-tap" id="map-hint-tap"></p>
       <div class="map-actions">
-        <button type="button" class="btn small" id="map-view">🔍 Näher ran</button>
-        <button type="button" class="btn small" id="map-city">🏙️ In die Stadt</button>
-        <button type="button" class="btn small" id="map-me">📍 Wo bin ich?</button>
-        <button type="button" class="btn small" id="map-home">🏠 Hier ist Zuhause</button>
-        <button type="button" class="btn small${locShareOn() ? ' primary' : ''}" id="map-share" aria-pressed="${locShareOn()}">${locShareOn() ? '📡 Standort wird geteilt' : '📡 Standort teilen'}</button>
+        <button type="button" class="btn small" id="map-view">🏙️ In die Stadt</button>
       </div>
-      <p class="hint map-hint">${locShareOn()
-        ? 'Teilen bleibt eingeschaltet: Dein Standort wird gesendet, solange die App offen ist. Gespeichert wird nur der letzte Punkt.'
-        : 'Teilen ist freiwillig. Ohne Teilen siehst nur du deinen Standort.'}${others.length ? '' : ' Noch teilt niemand sonst seinen Standort.'}</p>
+      ${locShareOn() ? '' : '<p class="hint map-hint">Standort teilen, Zuhause und mehr stellst du über ⚙️ ein.</p>'}
     </section>
   </div>`;
   if (personal) {
-    $('#reunion-set', view).onclick = openReunionSettings;
+    $('#reunion-set', view).onclick = () => openReunionSettings();
     $('#endure-info', view).onclick = openEndureInfo;
     $('#endure-pause', view).onclick = openPauses;
     startReunionTick();
   }
-  $('#map-view', view).onclick = () => { if (mapState.city) { leaveCity(); return; } mapState.view = mapState.view === 'nah' ? 'land' : 'nah'; mapState.fixedBox = null; drawRegionMap(); };
-  $('#map-city', view).onclick = enterCityAuto;
+  $('#map-view', view).onclick = () => { if (mapState.city) leaveCity(); else enterCityAuto(); };
+  $('#map-set', view).onclick = openMapSettings;
   $('#galileo', view).onclick = openGalileo;
-  $('#map-me', view).onclick = () => locateMe(true);
-  $('#map-home', view).onclick = setHomeHere;
-  $('#map-share', view).onclick = toggleLocShare;
   drawRegionMap();
+}
+
+/* ---- Kleines Wiedersehens-Gadget fürs Dashboard (nur mit freigeschalteter Karte) ---- */
+function gadgetTime(ms) {
+  const c = countdownParts(ms);
+  return c.d ? `${c.d} T ${c.h} Std` : c.h ? `${c.h} Std ${c.m} Min` : `${c.m} Min`;
+}
+function reunionGadgetText() {
+  const st = reunionStatus();
+  const r = state.reunion;
+  const name = esc(reunionTraveler()?.firstName || 'Er');
+  const wd = (d) => WEEKDAY_LONG[d - 1].slice(0, 2);
+  if (st.pause) return { ico: pauseKind(st.pause)[0], html: `${esc(pauseKind(st.pause)[1])} · zusammen noch <b data-gadget-cd>${gadgetTime(st.ms)}</b>`, st };
+  if (st.apart) return { ico: '📟', html: `${name} ist wieder da in <b data-gadget-cd>${gadgetTime(st.ms)}</b> <small>· ${wd(r.arriveDay)} ${esc(r.arriveTime)}</small>`, st };
+  return { ico: '❤️', html: `${name} ist da · Abfahrt in <b data-gadget-cd>${gadgetTime(st.ms)}</b>`, st };
+}
+function reunionGadgetHtml() {
+  if (!state.familyFeatures?.karte || !mapEnabled()) return '';
+  if (!state.mapLoaded) {
+    loadMapData().then(() => { if (state.tab === 'start') render(); }).catch(() => {});
+    return '';
+  }
+  const g = reunionGadgetText();
+  return `<button type="button" class="reunion-gadget${g.st.apart ? '' : ' together'}" id="reunion-gadget" aria-label="Wiedersehen – zur Karte">
+    <span class="rg-ico" aria-hidden="true">${g.ico}</span><span class="rg-text">${g.html}</span>
+    <span class="rg-bar" aria-hidden="true"><span style="width:${g.st.pct.toFixed(1)}%"></span></span></button>`;
+}
+function bindReunionGadget(view) {
+  const g = $('#reunion-gadget', view);
+  if (!g) return;
+  g.onclick = () => setTab('karte');
+  clearInterval(mapState.gadgetTick);
+  mapState.gadgetTick = setInterval(() => {
+    const el = document.getElementById('reunion-gadget');
+    if (!el) { clearInterval(mapState.gadgetTick); return; }
+    const t = reunionGadgetText();
+    const old = el.querySelector('[data-gadget-cd]');
+    const fresh = document.createElement('span'); fresh.innerHTML = t.html;
+    const nb = fresh.querySelector('[data-gadget-cd]');
+    if (old && nb && old.textContent !== nb.textContent) el.querySelector('.rg-text').innerHTML = t.html;
+    el.querySelector('.rg-bar span').style.width = t.st.pct.toFixed(1) + '%';
+  }, 20000);
 }
 
 function startReunionTick() {
@@ -3640,7 +3681,7 @@ function openEndureInfo() {
   openModal(`<div class="modal-head"><h2>So wird gezählt</h2><button class="icon-btn" data-close aria-label="Schließen">✕</button></div>
     <div class="endure-calc">
       <p>Gezählt wird jeder Tag, an dem ${esc(reunionTraveler()?.firstName || 'er')} unter der Woche weg ist: Montag bis Freitag, ohne Feiertage.</p>
-      <p>Im Urlaub macht der Zähler Pause. Trag ihn einfach über „🏖️ Urlaub eintragen“ ein – auch Krankheitstage kannst du dort eintragen.</p>
+      <p>Bei Urlaub, Krankheit oder wenn ${esc(reunionTraveler()?.firstName || 'er')} aus einem anderen Grund zu Hause ist, setzt der Zähler aus. Trag das einfach über „⏸️ Aussetzer eintragen“ ein – auch nachträglich.</p>
       <p class="hint">Alle paar Wochen gibt es einen neuen Orden.</p>
     </div>
     <div class="modal-actions"><button type="button" class="btn primary" data-close>Weiter so!</button></div>`);
@@ -3651,15 +3692,17 @@ function openPauses() {
   const list = () => [...(state.reunion.pauses || [])].sort((x, y) => y.from.localeCompare(x.from));
   const fmt = (p) => p.from === p.to ? formatDate(parseBirthday(p.from)) : `${formatDate(parseBirthday(p.from))} – ${formatDate(parseBirthday(p.to))}`;
   const rows = () => list().length ? list().map((p) => `<li class="pause-row${p.from <= today && today <= p.to ? ' now' : ''}">
-      <span><b>${esc(fmt(p))}</b>${p.note ? `<small>${esc(p.note)}</small>` : ''}</span>
+      <span class="pr-ico" aria-hidden="true">${pauseKind(p)[0]}</span>
+      <span class="pr-text"><b>${esc(fmt(p))}</b><small>${esc(pauseKind(p)[1])}${p.note ? ` · ${esc(p.note)}` : ''}</small></span>
       <button type="button" class="icon-btn" data-del="${esc(p.from)}|${esc(p.to)}" aria-label="Löschen">🗑️</button></li>`).join('')
-    : '<li class="hint">Noch kein Urlaub eingetragen.</li>';
-  openModal(`<div class="modal-head"><h2>🏖️ Urlaub</h2><button class="icon-btn" data-close aria-label="Schließen">✕</button></div>
-    <p class="hint">In diesen Tagen macht der Durchhalte-Zähler Pause und der Pokégear zeigt „Urlaub“.</p>
+    : '<li class="hint">Noch nichts eingetragen.</li>';
+  openModal(`<div class="modal-head"><h2>⏸️ Aussetzer</h2><button class="icon-btn" data-close aria-label="Schließen">✕</button></div>
+    <p class="hint">An diesen Tagen setzt der Durchhalte-Zähler aus und der Pokégear zeigt „Zusammen“. Geht auch nachträglich.</p>
     <form class="form" id="pause-form">
+      <div class="pause-kinds" role="radiogroup" aria-label="Art">${Object.entries(PAUSE_KINDS).map(([k, [ico, label]], i) => `<label class="pk"><input type="radio" name="kind" value="${k}"${i === 0 ? ' checked' : ''}><span>${ico} ${label}</span></label>`).join('')}</div>
       <div class="field-row"><label class="field"><span>Von</span><input type="date" name="from" value="${today}" required></label>
         <label class="field"><span>Bis</span><input type="date" name="to" value="${today}" required></label></div>
-      <label class="field"><span>Notiz (optional)</span><input name="note" maxlength="40" placeholder="z. B. Sommerurlaub, krank"></label>
+      <label class="field"><span>Notiz (optional)</span><input name="note" maxlength="40" placeholder="z. B. Sommerurlaub"></label>
       <p role="status" class="error"></p>
       <div class="modal-actions"><button type="submit" class="btn primary">Eintragen</button></div>
     </form>
@@ -3671,18 +3714,19 @@ function openPauses() {
       const save = async (pauses) => {
         await saveReunion({ pauses });
         ul.innerHTML = rows();
-        if (state.tab === 'karte') render();
+        if (state.tab === 'karte' || state.tab === 'start' || state.tab === 'einstellungen') render();
       };
       form.elements.from.onchange = () => { if (form.elements.to.value < form.elements.from.value) form.elements.to.value = form.elements.from.value; };
       form.onsubmit = async (e) => {
         e.preventDefault();
         const f = form.elements;
-        if (f.to.value < f.from.value) { err.textContent = '„Bis“ liegt vor „Von“.'; return; }
+        // vertauschte Daten einfach drehen statt zu meckern
+        const [from, to] = [f.from.value, f.to.value].sort();
         err.textContent = '';
         try {
-          await save([...(state.reunion.pauses || []), { from: f.from.value, to: f.to.value, note: f.note.value.trim() }]);
+          await save([...(state.reunion.pauses || []), { from, to, kind: f.kind.value, note: f.note.value.trim() }]);
           f.note.value = '';
-          toast('Urlaub eingetragen 🏖️');
+          toast(`${pauseKind({ kind: f.kind.value })[0]} Eingetragen`);
         } catch (x) { err.textContent = x.message; }
       };
       ul.onclick = async (e) => {
@@ -3694,7 +3738,64 @@ function openPauses() {
   });
 }
 
-function openReunionSettings() {
+/* ---- Karten-Einstellungen: in den Einstellungen und über ⚙️ auf der Karte ---- */
+function mapSettingsRowsHtml() {
+  const personal = Boolean(state.familyFeatures?.karte);
+  const r = state.reunion;
+  const home = r && r.homeLat != null ? (placeNear([r.homeLat, r.homeLng])?.name || 'festgelegt') : null;
+  const trav = reunionTraveler();
+  const pauses = (r?.pauses || []).length;
+  return `
+    <div class="setting-row">
+      <div><b>📡 Standort teilen</b><p class="hint">${locShareOn() ? 'an – bleibt an und wird gesendet, solange die App offen ist' : 'aus – nur du siehst deinen Standort'}</p></div>
+      <button class="btn small${locShareOn() ? '' : ' primary'}" data-ms="share">${locShareOn() ? 'Ausschalten' : 'Einschalten'}</button>
+    </div>
+    <div class="setting-row">
+      <div><b>📍 Wo bin ich?</b><p class="hint">${mapState.myPos ? `gefunden: ${esc(placeNear(mapState.myPos)?.name || 'ok')}` : 'Einmal erlauben, dann zeigt die Karte dich'}</p></div>
+      <button class="btn small" data-ms="locate">Orten</button>
+    </div>
+    <div class="setting-row">
+      <div><b>🏠 Zuhause</b><p class="hint">${home ? `bei ${esc(home)}` : 'noch nicht festgelegt'}</p></div>
+      <button class="btn small" data-ms="home">Hier festlegen</button>
+    </div>
+    ${personal && r ? `<div class="setting-row">
+      <div><b>📟 Wiedersehen</b><p class="hint">${esc(trav?.firstName || '?')} · ab ${WEEKDAY_LONG[r.leaveDay - 1].slice(0, 2)} ${esc(r.leaveTime)} · zurück ${WEEKDAY_LONG[r.arriveDay - 1].slice(0, 2)} ${esc(r.arriveTime)}</p></div>
+      <button class="btn small" data-ms="reunion">Ändern</button>
+    </div>
+    <div class="setting-row">
+      <div><b>⏸️ Aussetzer</b><p class="hint">Urlaub, krank … ${pauses ? `– ${pauses} eingetragen` : '– Zähler pausiert'}</p></div>
+      <button class="btn small" data-ms="pauses">Eintragen</button>
+    </div>` : ''}`;
+}
+
+function bindMapSettings(root, after = () => {}) {
+  if (mapEnabled() && !state.mapLoaded) loadMapData().then(after).catch(() => {});
+  if (!regionData) loadRegion().then(after).catch(() => {});
+  root.querySelectorAll('[data-ms]').forEach((b) => b.addEventListener('click', async () => {
+    const k = b.dataset.ms;
+    if (k === 'share') await toggleLocShare();
+    if (k === 'locate') await locateMe();
+    if (k === 'home') await setHomeHere();
+    if (k === 'reunion') { openReunionSettings(after); return; }
+    if (k === 'pauses') { openPauses(); return; }
+    after();
+  }));
+}
+
+function openMapSettings() {
+  openModal(`<div class="modal-head"><h2>⚙️ Karte</h2><button class="icon-btn" data-close aria-label="Schließen">✕</button></div>
+    <div class="settings" id="ms-rows"></div>
+    <p class="hint">Alles hierzu findest du auch unter Einstellungen → Karte.</p>`, {
+    onMount(modal) {
+      const box = modal.querySelector('#ms-rows');
+      const fill = () => { if (!document.body.contains(box)) return; box.innerHTML = mapSettingsRowsHtml(); bindMapSettings(box, fill); };
+      box.innerHTML = mapSettingsRowsHtml();
+      bindMapSettings(box, fill);
+    },
+  });
+}
+
+function openReunionSettings(after) {
   const r = state.reunion;
   const dayOpts = (sel) => WEEKDAY_LONG.map((d, i) => `<option value="${i + 1}"${sel === i + 1 ? ' selected' : ''}>${d}</option>`).join('');
   const trav = reunionTraveler();
@@ -3717,7 +3818,7 @@ function openReunionSettings() {
         try {
           await saveReunion({ traveler: f.traveler.value, leaveDay: Number(f.leaveDay.value), leaveTime: f.leaveTime.value,
             arriveDay: Number(f.arriveDay.value), arriveTime: f.arriveTime.value });
-          close(); render(); toast('Wiedersehen gespeichert 📟');
+          close(); render(); if (after) after(); toast('Wiedersehen gespeichert 📟');
         } catch (err) { form.querySelector('[role=status]').textContent = err.message; }
       };
     },
@@ -3999,7 +4100,7 @@ async function drawRegionMap() {
   // Zoom-Knöpfe: ab jetzt bleibt der Ausschnitt, wo du ihn hinschiebst
   wrap.querySelectorAll('[data-z]').forEach((btn) => btn.addEventListener('click', () => {
     const z = btn.dataset.z;
-    if (z === 'me') { mapState.fixedBox = null; mapState.view = 'nah'; drawRegionMap(); return; }
+    if (z === 'me') { mapState.fixedBox = null; mapState.view = 'nah'; if (mapState.myPos) drawRegionMap(); else locateMe(true); return; }
     const f = z === 'in' ? 0.6 : 1 / 0.6;
     const h = Math.min(14, Math.max(0.6, (la1 - la0) * f));
     const w = h * (lo1 - lo0) / (la1 - la0);
@@ -4034,8 +4135,7 @@ async function drawRegionMap() {
 }
 function syncMapButtons() {
   const vb = $('#map-view');
-  if (vb) vb.textContent = mapState.city ? '🗺️ Zurück zur Karte' : mapState.view === 'nah' ? '🗺️ Ganz Deutschland' : '🔍 Näher ran';
-  const cb = $('#map-city'); if (cb) cb.hidden = Boolean(mapState.city);
+  if (vb) vb.textContent = mapState.city ? '🗺️ Zurück zur Karte' : '🏙️ In die Stadt';
   const h = $('#map-hint-tap'); if (h) h.textContent = mapState.city ? 'Straßen: © OpenStreetMap-Mitwirkende' : 'Tipp: Tippe auf eine Stadt oder einen Trainer, um hineinzugehen.';
 }
 function enterCityAuto() {
@@ -4044,7 +4144,7 @@ function enterCityAuto() {
   const others = people.filter((p) => p !== me);
   const near = me && others.find((o) => haversineKm(me.pos, o.pos) < 25);
   const target = near ? [(me.pos[0] + near.pos[0]) / 2, (me.pos[1] + near.pos[1]) / 2] : (me || people[0])?.pos;
-  if (!target) { toast('Tippe erst auf „📍 Wo bin ich?“ oder teile deinen Standort.'); return; }
+  if (!target) { toast('Tippe erst auf ⌖ oder teile deinen Standort (⚙️).'); return; }
   enterCity(target, placeNear(target)?.name || 'Stadt');
 }
 const drawMapMarkers = () => drawRegionMap();
@@ -4464,6 +4564,8 @@ function renderSettings(view) {
   const pushState = !pushSupported ? 'nicht verfügbar' : Notification.permission === 'granted' ? 'aktiv' : Notification.permission === 'denied' ? 'blockiert' : 'aus';
   view.innerHTML = `
     <div class="settings">
+    <section class="set-cat" data-cat="look">
+      <h3 class="set-cat-head"><span aria-hidden="true">🎨</span>Darstellung</h3>
       <div class="setting-row">
         <div><b>Anzeigemodus</b><p class="hint">${dark ? 'Dunkel' : 'Hell'}</p></div>
         <button id="theme-toggle" class="theme-toggle" type="button" role="switch" aria-checked="${dark}" aria-label="Dunkelmodus">
@@ -4485,6 +4587,9 @@ function renderSettings(view) {
         <div><b>Navigation</b><p class="hint">${getNavMode() === 'tabs' ? 'Reiter unten' : 'X-Menü'}</p></div>
         <button class="btn small" id="set-nav">${getNavMode() === 'tabs' ? 'X-Menü nutzen' : 'Reiter nutzen'}</button>
       </div>
+    </section>
+    <section class="set-cat" data-cat="notify">
+      <h3 class="set-cat-head"><span aria-hidden="true">🔔</span>Benachrichtigungen</h3>
       <div class="setting-row">
         <div><b>Benachrichtigungen</b><p class="hint">${pushState}</p></div>
         ${pushSupported && Notification.permission === 'default' ? '<button class="btn small primary" id="set-push">Aktivieren</button>' : ''}
@@ -4493,6 +4598,13 @@ function renderSettings(view) {
         <div><b>Benachrichtigungston</b><p class="hint">${notifyToneId() === 'off' ? 'Kein Ton' : esc(NOTIFY_TONES[notifyToneId()].name)} · nur bei offener App, nicht bei lautlos</p></div>
         <button class="btn small" id="set-tone">🎵 Ändern</button>
       </div>
+      <div class="setting-row">
+        <div><b>Zähler am App-Symbol</b><p class="hint">${!badgeSupported ? 'Auf diesem Gerät nicht verfügbar (iPhone ab iOS 16.4, App vom Home-Bildschirm)' : badgeEnabled() ? 'an – rote Zahl für Neuigkeiten seit deinem letzten Besuch' : 'aus'}</p></div>
+        ${badgeSupported ? `<button class="btn small" id="set-badge">${badgeEnabled() ? 'Ausschalten' : 'Einschalten'}</button>` : ''}
+      </div>
+    </section>
+    <section class="set-cat" data-cat="account">
+      <h3 class="set-cat-head"><span aria-hidden="true">👤</span>Konto</h3>
       ${state.me ? `<div class="setting-row">
         <div><b>Am PC anmelden</b><p class="hint">Mit deinem Konto auch am Computer oder einem anderen Gerät</p></div>
         <button class="btn small" id="set-pair">📲 Code erzeugen</button>
@@ -4501,18 +4613,24 @@ function renderSettings(view) {
         <div><b>Profil</b><p class="hint">${esc(fullName(state.me))}</p></div>
         <span class="row-btns"><button class="btn small" id="set-card">Ansehen</button><button class="btn small" id="set-profile">Bearbeiten</button></span>
       </div>` : ''}
-      <div class="setting-row">
-        <div><b>Zähler am App-Symbol</b><p class="hint">${!badgeSupported ? 'Auf diesem Gerät nicht verfügbar (iPhone ab iOS 16.4, App vom Home-Bildschirm)' : badgeEnabled() ? 'an – rote Zahl für Neuigkeiten seit deinem letzten Besuch' : 'aus'}</p></div>
-        ${badgeSupported ? `<button class="btn small" id="set-badge">${badgeEnabled() ? 'Ausschalten' : 'Einschalten'}</button>` : ''}
-      </div>
+    </section>
+    <section class="set-cat" data-cat="cal">
+      <h3 class="set-cat-head"><span aria-hidden="true">📅</span>Kalender</h3>
       <div class="setting-row">
         <div><b>HSV-Spiele im Kalender</b><p class="hint">${hsvEnabled() ? 'an' : 'aus'}</p></div>
         <button class="btn small" id="set-hsv">${hsvEnabled() ? 'Ausblenden' : 'Einblenden'}</button>
       </div>
+    </section>
+    <section class="set-cat" data-cat="map">
+      <h3 class="set-cat-head"><span aria-hidden="true">🗺️</span>Karte</h3>
       <div class="setting-row">
-        <div><b>Karte</b><p class="hint">${mapEnabled() ? 'an – Wiedersehens-Timer, Durchhalte-Zähler und Karte' : 'aus'}</p></div>
+        <div><b>Karte im Menü</b><p class="hint">${mapEnabled() ? (state.familyFeatures?.karte ? 'an – Karte, Wiedersehens-Timer und Durchhalte-Zähler' : 'an') : 'aus'}</p></div>
         <button class="btn small" id="set-map">${mapEnabled() ? 'Ausblenden' : 'Einblenden'}</button>
       </div>
+      ${mapEnabled() && state.me ? `<div id="set-map-rows">${mapSettingsRowsHtml()}</div>` : ''}
+    </section>
+    <section class="set-cat" data-cat="app">
+      <h3 class="set-cat-head"><span aria-hidden="true">ℹ️</span>App &amp; Datenschutz</h3>
       <div class="setting-row">
         <div><b>Datenschutz</b><p class="hint">Hinweis lesen und Einwilligung verwalten</p></div>
         <button class="btn small" id="set-privacy">Öffnen</button>
@@ -4525,6 +4643,7 @@ function renderSettings(view) {
         <div><b>Update-Log</b><p class="hint">Alle Neuerungen im Tagebuch</p></div>
         <button class="btn small" id="set-log">📖 Öffnen</button>
       </div>
+    </section>
     </div>`;
   $('#theme-toggle', view).addEventListener('click', () => { toggleTheme(); render(); });
   view.querySelectorAll('[data-font]').forEach((b) => b.addEventListener('click', () => {
@@ -4547,6 +4666,8 @@ function renderSettings(view) {
     render();
     toast(on ? 'Karte ist jetzt im Menü 🗺️' : 'Karte ausgeblendet');
   });
+  const mapRows = $('#set-map-rows', view);
+  if (mapRows) bindMapSettings(mapRows, () => { if (state.tab === 'einstellungen') render(); });
   $('#set-hsv', view).addEventListener('click', () => { lsSet('familie.hsvOn', !hsvEnabled()); render(); });
   const badgeBtn = $('#set-badge', view);
   if (badgeBtn) badgeBtn.addEventListener('click', () => { lsSet('familie.badgeOn', !badgeEnabled()); syncDiaryButton(); render(); });
@@ -8489,8 +8610,19 @@ function openDossier(userId) {
  *  blau für Trainer, rosa für Trainerinnen
  * ---------------------------------------------------------------------- */
 
-const APP_VERSION = '2.0.1';
+const APP_VERSION = '2.0.2';
 const CHANGELOG = [
+  {
+    version: '2.0.2', date: '2026-12-11', title: 'Aufgeräumt',
+    intro: 'Die Einstellungen sind jetzt sortiert – und die Karte ist übersichtlicher.',
+    items: [
+      '⚙️ Einstellungen in Kategorien: Darstellung, Benachrichtigungen, Konto, Kalender, Karte sowie App & Datenschutz',
+      '🗺️ Alles rund um die Karte (Standort teilen, Wo bin ich?, Zuhause) steckt jetzt im ⚙️ auf der Karte und unter Einstellungen → Karte – die Knöpfe unter der Karte sind weg',
+      '⌖ auf der Karte sucht dich, wenn du noch nicht geortet bist',
+      { only: 'karte', text: '📟 Kleines Wiedersehens-Gadget auf dem Dashboard – antippen öffnet die Karte' },
+      { only: 'karte', text: '⏸️ Aussetzer statt nur Urlaub: Urlaub, krank oder Pause eintragen – auch nachträglich' },
+    ],
+  },
   {
     version: '2.0.1', date: '2026-12-11', title: 'Mehr Karte',
     intro: 'Die Karte ist größer geworden – und lässt sich jetzt frei erkunden.',
@@ -9292,7 +9424,7 @@ function startRealtime() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'family_reunion' }, async () => {
       if (!state.mapLoaded) return;
       await loadMapData().catch(() => {});
-      if (state.tab === 'karte') render();
+      if (state.tab === 'karte' || state.tab === 'start') render();
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'strike_rules' }, ({ new: row }) => {
       upsertBy(state.rules, mapRule(row));

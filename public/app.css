@@ -2892,3 +2892,30 @@ html[data-privacy-pending] #privacy-screen {
 .pause-row span { display: grid; }
 .pause-row small { color: var(--muted, #777); }
 .pause-row.now { border-color: #f0a020; background: #fff6e0; }
+
+/* Wiedersehens-Gadget auf dem Dashboard – bewusst klein */
+.reunion-gadget {
+  display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 8px; row-gap: 5px;
+  width: 100%; margin: 0 0 10px; padding: 7px 12px 8px; text-align: left; font: inherit; font-size: .88rem;
+  color: #d8f0c8; background: #2a2e36; border: 2px solid #14161c; border-radius: 12px; cursor: pointer;
+}
+.reunion-gadget .rg-ico { font-size: 1.05rem; }
+.reunion-gadget b { color: #9ee86a; font-family: 'Familie GB', 'Pokemon DS', monospace; font-weight: normal; }
+.reunion-gadget small { opacity: .7; }
+.reunion-gadget .rg-bar { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: #14161c; overflow: hidden; }
+.reunion-gadget .rg-bar span { display: block; height: 100%; background: #f0a040; }
+.reunion-gadget.together .rg-bar span { background: #e0568c; }
+
+/* Einstellungen in Überkategorien */
+.set-cat { display: grid; gap: 8px; }
+.set-cat + .set-cat { margin-top: 10px; }
+.set-cat-head { display: flex; align-items: center; gap: 8px; margin: 4px 2px 0; font-size: 1rem; color: var(--muted, #6b6b6b); letter-spacing: .02em; }
+#set-map-rows { display: grid; gap: 8px; }
+
+/* Aussetzer */
+.pause-kinds { display: flex; gap: 8px; flex-wrap: wrap; }
+.pause-kinds .pk input { position: absolute; opacity: 0; pointer-events: none; }
+.pause-kinds .pk span { display: inline-block; padding: 7px 12px; border: 2px solid var(--border); border-radius: 999px; cursor: pointer; }
+.pause-kinds .pk input:checked + span { border-color: #e0a020; background: #fff3d6; color: #3a2a10; }
+.pause-row .pr-ico { font-size: 1.3rem; }
+.pause-row .pr-text { flex: 1; }
