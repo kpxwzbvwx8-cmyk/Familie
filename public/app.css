@@ -2879,7 +2879,8 @@ html[data-privacy-pending] #privacy-screen {
 .gl-row b { font-size: 1.05rem; color: #c0392b; }
 .gl-row small { color: var(--muted); font-size: .75rem; line-height: 1.2; }
 .pkmap { touch-action: none; }
-.rm-inner { position: relative; will-change: transform; cursor: grab; }
+.rm-inner { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; cursor: grab; }
+.rm-inner .rm-canvas { width: 100%; height: 100%; }
 .rm-inner:active { cursor: grabbing; }
 .rm-ctrl { position: absolute; right: 6px; top: 6px; display: grid; gap: 4px; z-index: 5; }
 .rm-ctrl button {

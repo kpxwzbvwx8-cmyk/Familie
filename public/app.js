@@ -3912,6 +3912,123 @@ function regionBox(aspect) {
   return [clo - w / 2, cla - h / 2, clo + w / 2, cla + h / 2];
 }
 
+/* ---- Karten-Steuerung: Ziehen (mit Schwung), Zwei-Finger-Zoom, Mausrad, ＋/− ----
+ * Während der Geste wird nur verschoben/skaliert (flüssig, kein Neuzeichnen).
+ * Erst danach wird – falls nötig – neu gemalt. */
+function bindMapGestures(wrap, inner, rm) {
+  const apply = () => { inner.style.transform = `translate3d(${rm.X}px, ${rm.Y}px, 0) scale(${rm.S})`; };
+  const viewW = rm.Wv * rm.cpx, viewH = rm.Hv * rm.cpx;
+  // aktuellen Ausschnitt aus Verschiebung/Zoom berechnen und merken; neu malen, wenn nötig
+  const commit = (force = false) => {
+    mapState.gesturing = false;
+    const u0 = -rm.X / rm.S, v0 = -rm.Y / rm.S; // linke obere Ecke im Karten-Inneren (CSS-px, unskaliert)
+    let lo0 = rm.lo0 + (u0 / rm.cpx) * rm.dlo, la1 = rm.la1 - (v0 / rm.cpx) * rm.dla;
+    let w = (rm.Wv * rm.dlo) / rm.S, h = (rm.Hv * rm.dla) / rm.S;
+    const hc = Math.min(14, Math.max(0.35, h));
+    if (hc !== h) { const cx = lo0 + w / 2, cy = la1 - h / 2; w *= hc / h; h = hc; lo0 = cx - w / 2; la1 = cy + h / 2; force = true; }
+    mapState.fixedBox = [lo0, la1 - h, lo0 + w, la1];
+    const margin = 0.2;
+    const inside = u0 > viewW * margin && v0 > viewH * margin
+      && u0 + viewW / rm.S < rm.W * rm.cpx - viewW * margin && v0 + viewH / rm.S < rm.H * rm.cpx - viewH * margin;
+    if (force || Math.abs(rm.S - 1) > 0.01 || !inside || mapState.pendingDraw) { mapState.pendingDraw = false; drawRegionMap(); }
+  };
+  const zoomAt = (f, cx, cy, animate) => {
+    const S2 = Math.min(rm.S * f, (rm.Hv * rm.dla) / 0.35), u = (cx - rm.X) / rm.S, v = (cy - rm.Y) / rm.S;
+    const S = Math.max(S2, (rm.Hv * rm.dla) / 14);
+    rm.X = cx - S * u; rm.Y = cy - S * v; rm.S = S;
+    if (animate) {
+      mapState.gesturing = true;
+      inner.style.transition = 'transform .2s ease-out'; apply();
+      setTimeout(() => { inner.style.transition = ''; commit(true); }, 210);
+    } else apply();
+  };
+  wrap.querySelectorAll('[data-z]').forEach((btn) => btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const z = btn.dataset.z;
+    if (z === 'me') { mapState.fixedBox = null; mapState.view = 'nah'; if (mapState.myPos) drawRegionMap(); else locateMe(true); return; }
+    if (z === 'all') { mapState.fixedBox = null; mapState.view = 'land'; drawRegionMap(); return; }
+    zoomAt(z === 'in' ? 1.6 : 1 / 1.6, viewW / 2, viewH / 2, true);
+  }));
+  // Mausrad / Trackpad
+  let wheelT = null;
+  wrap.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const rc = wrap.getBoundingClientRect();
+    mapState.gesturing = true;
+    zoomAt(Math.exp(-e.deltaY * 0.0018), e.clientX - rc.left, e.clientY - rc.top, false);
+    clearTimeout(wheelT); wheelT = setTimeout(() => commit(true), 220);
+  }, { passive: false });
+  // Finger: eins = ziehen, zwei = zoomen
+  const pts = new Map();
+  let g = null, glide = 0;
+  const start = () => {
+    const list = [...pts.values()];
+    const rc = wrap.getBoundingClientRect();
+    if (list.length === 1) g = { mode: 'pan', x: list[0].x, y: list[0].y, X: rm.X, Y: rm.Y, moved: g?.moved || false, hist: [] };
+    else {
+      const [a, b] = list;
+      const mx = (a.x + b.x) / 2 - rc.left, my = (a.y + b.y) / 2 - rc.top;
+      g = { mode: 'pinch', d: Math.hypot(a.x - b.x, a.y - b.y) || 1, S: rm.S, u: (mx - rm.X) / rm.S, v: (my - rm.Y) / rm.S, moved: true };
+      for (const id of pts.keys()) { try { inner.setPointerCapture(id); } catch { /* egal */ } }
+    }
+  };
+  inner.addEventListener('pointerdown', (e) => {
+    cancelAnimationFrame(glide);
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pts.size > 2) return;
+    if (pts.size === 1) mapState.dragged = false;
+    start();
+  });
+  inner.addEventListener('pointermove', (e) => {
+    if (!pts.has(e.pointerId) || !g) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (g.mode === 'pan') {
+      const dx = e.clientX - g.x, dy = e.clientY - g.y;
+      if (!g.moved && Math.hypot(dx, dy) < 6) return;
+      if (!g.moved) for (const id of pts.keys()) { try { inner.setPointerCapture(id); } catch { /* egal */ } } // erst beim Ziehen festhalten – Tippen bleibt Tippen
+      g.moved = true; mapState.gesturing = true;
+      rm.X = g.X + dx; rm.Y = g.Y + dy;
+      g.hist.push([performance.now(), e.clientX, e.clientY]); if (g.hist.length > 5) g.hist.shift();
+    } else {
+      const [a, b] = [...pts.values()];
+      const rc = wrap.getBoundingClientRect();
+      const mx = (a.x + b.x) / 2 - rc.left, my = (a.y + b.y) / 2 - rc.top;
+      mapState.gesturing = true;
+      rm.S = Math.max(0.2, Math.min(6, g.S * (Math.hypot(a.x - b.x, a.y - b.y) / g.d)));
+      rm.X = mx - rm.S * g.u; rm.Y = my - rm.S * g.v;
+    }
+    apply();
+  });
+  const end = (e) => {
+    if (!pts.has(e.pointerId)) return;
+    pts.delete(e.pointerId);
+    const was = g;
+    if (pts.size) { start(); if (g) g.moved = true; return; } // von zwei auf einen Finger: nahtlos weiter
+    g = null;
+    if (!was || !was.moved) { mapState.gesturing = false; if (mapState.pendingDraw) { mapState.pendingDraw = false; drawRegionMap(); } return; }
+    mapState.dragged = true;
+    setTimeout(() => { mapState.dragged = false; }, 80);
+    if (was.mode !== 'pan') { commit(); return; }
+    // Schwung: aus den letzten Bewegungen weitergleiten
+    const h = was.hist, now = performance.now();
+    const first = h.find((q) => now - q[0] < 120) || h[h.length - 1];
+    const last = h[h.length - 1];
+    let vx = 0, vy = 0;
+    if (first && last && last[0] > first[0]) { vx = (last[1] - first[1]) / (last[0] - first[0]); vy = (last[2] - first[2]) / (last[0] - first[0]); }
+    if (Math.hypot(vx, vy) < 0.25) { commit(); return; }
+    let t = performance.now();
+    const step = (tn) => {
+      const dt = Math.min(40, tn - t); t = tn;
+      rm.X += vx * dt; rm.Y += vy * dt; apply();
+      const k = Math.pow(0.94, dt / 16); vx *= k; vy *= k;
+      if (Math.hypot(vx, vy) > 0.03) glide = requestAnimationFrame(step); else commit();
+    };
+    glide = requestAnimationFrame(step);
+  };
+  inner.addEventListener('pointerup', end);
+  inner.addEventListener('pointercancel', end);
+}
+
 function hash2(x, y) { let h = (x * 374761393 + y * 668265263) ^ 0x5bd1e995; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 
 async function drawRegionMap() {
@@ -3919,17 +4036,25 @@ async function drawRegionMap() {
   if (!wrap) return;
   try { await loadRegion(); } catch { wrap.innerHTML = '<p class="hint map-off">Die Karte konnte nicht geladen werden – bist du online?</p>'; return; }
   if (!document.body.contains(wrap)) return;
+  if (mapState.gesturing) { mapState.pendingDraw = true; return; } // nicht mitten im Wischen neu malen
   syncMapButtons();
-  if (mapState.city) return drawCityMap(wrap);
+  if (mapState.city) { wrap.style.height = ''; return drawCityMap(wrap); }
+  // Sichtbarer Ausschnitt (view) + Rand rundherum: gemalt wird 3× so groß, damit Verschieben ohne Neuzeichnen klappt
   const cssW = Math.max(240, wrap.clientWidth || 320);
-  const W = Math.floor(cssW / 2);
-  const H = Math.round(W * 1.25);
-  const box = regionBox(W / H);
-  const [lo0, la0, lo1, la1] = box;
-  const kx = Math.cos(((la0 + la1) / 2) * Math.PI / 180);
-  const sx = W / ((lo1 - lo0) * kx), sy = H / (la1 - la0);
-  const P = (la, lo) => [(lo - lo0) * kx * sx, (la1 - la) * sy];
-  const zoomDeg = la1 - la0; // klein = nah
+  const Wv = Math.floor(cssW / 2), Hv = Math.round(Wv * 1.25);
+  const cpx = cssW / Wv; // CSS-Pixel pro Kartenpixel
+  const view = regionBox(Wv / Hv);
+  const dlo = (view[2] - view[0]) / Wv, dla = (view[3] - view[1]) / Hv;
+  const SN = 6; // Raster für Bäume & Wellen – am Weltraster ausgerichtet, damit nichts springt
+  const lo0 = Math.floor((view[0] - Wv * dlo) / (dlo * SN)) * dlo * SN;
+  const la1 = Math.ceil((view[3] + Hv * dla) / (dla * SN)) * dla * SN;
+  const W = Math.ceil((view[2] + Wv * dlo - lo0) / dlo), H = Math.ceil((la1 - (view[1] - Hv * dla)) / dla);
+  const lo1 = lo0 + W * dlo, la0 = la1 - H * dla;
+  const gxo = Math.round(lo0 / dlo), gyo = Math.round(-la1 / dla);
+  const kx = Math.cos(((view[1] + view[3]) / 2) * Math.PI / 180);
+  const sx = 1 / (dlo * kx), sy = 1 / dla;
+  const P = (la, lo) => [(lo - lo0) / dlo, (la1 - la) / dla];
+  const zoomDeg = view[3] - view[1]; // klein = nah
   const near = zoomDeg < 4;
 
   const cv = document.createElement('canvas');
@@ -3960,8 +4085,12 @@ async function drawRegionMap() {
   };
   const px = (x, y, c) => { ctx.fillStyle = rgb(c); ctx.fillRect(Math.round(x), Math.round(y), 1, 1); };
   // Wellen im Meer
-  for (let y = 2; y < H; y += 7) for (let x = (y * 3) % 11; x < W; x += 13) {
-    if (!isLand(x, y) && !isLand(x + 3, y) && !isLand(x, y + 3) && hash2(x + Math.round(lo0 * 50), y + Math.round(la0 * 50)) < .55) { ctx.fillStyle = rgb(RM_PAL.wave); ctx.fillRect(x, y, 3, 1); }
+  for (let y = 0; y < H; y++) {
+    const Y = y + gyo; if (((Y % 7) + 7) % 7 !== 2) continue;
+    const off = (((Y * 3) % 11) - gxo) % 13;
+    for (let x = ((off % 13) + 13) % 13; x < W; x += 13) {
+      if (!isLand(x, y) && !isLand(x + 3, y) && !isLand(x, y + 3) && hash2(x + gxo, Y) < .55) { ctx.fillStyle = rgb(RM_PAL.wave); ctx.fillRect(x, y, 3, 1); }
+    }
   }
   // Orte im Ausschnitt
   const cityMin = zoomDeg >= 6 ? 150000 : zoomDeg >= 3 ? 60000 : 25000;
@@ -3985,7 +4114,7 @@ async function drawRegionMap() {
   };
   const step = 6;
   for (let gy = 0; gy < H; gy += step) for (let gx = 0; gx < W; gx += step) {
-    const jx = gx + Math.floor(hash2(gx * 7 + 1, gy) * 4), jy = gy + Math.floor(hash2(gx, gy * 5 + 3) * 4);
+    const jx = gx + Math.floor(hash2((gx + gxo) * 7 + 1, gy + gyo) * 4), jy = gy + Math.floor(hash2(gx + gxo, (gy + gyo) * 5 + 3) * 4);
     if (!isLand(jx, jy) || !isLand(jx, jy + 4) || !isLand(jx - 3, jy) || !isLand(jx + 3, jy + 4) || nearCity(jx, jy, 5)) continue;
     const la = la1 - jy / sy, lo = lo0 + jx / sx / kx;
     const kind = terr(la, lo);
@@ -4063,9 +4192,15 @@ async function drawRegionMap() {
   }
   // Auf die Spielpalette einrasten → klare Pixel ohne Kantenglättung
   const img = ctx.getImageData(0, 0, W, H), d = img.data;
+  const snap = new Map();
   for (let i = 0; i < d.length; i += 4) {
-    let best = RM_COLORS[0], bd = Infinity;
-    for (const c of RM_COLORS) { const e = (d[i] - c[0]) ** 2 + (d[i + 1] - c[1]) ** 2 + (d[i + 2] - c[2]) ** 2; if (e < bd) { bd = e; best = c; } }
+    const k = (d[i] << 16) | (d[i + 1] << 8) | d[i + 2];
+    let best = snap.get(k);
+    if (!best) {
+      let bd = Infinity;
+      for (const c of RM_COLORS) { const e = (d[i] - c[0]) ** 2 + (d[i + 1] - c[1]) ** 2 + (d[i + 2] - c[2]) ** 2; if (e < bd) { bd = e; best = c; } }
+      snap.set(k, best);
+    }
     d[i] = best[0]; d[i + 1] = best[1]; d[i + 2] = best[2]; d[i + 3] = 255;
   }
   ctx.putImageData(img, 0, 0);
@@ -4080,7 +4215,7 @@ async function drawRegionMap() {
     const w = c.name.length * 3.4 + 4, box = [c.x - w / 2, c.y - 12, c.x + w / 2, c.y - 4];
     if (placed.some((q) => !(box[2] < q[0] || box[0] > q[2] || box[3] < q[1] || box[1] > q[3]))) return false;
     placed.push(box); return true;
-  }).slice(0, 26);
+  }).slice(0, 90);
   let lineSvg = '', dist = '';
   const trav = reunionTraveler();
   const travP = people.find((p) => trav && p.u.id === trav.id) || people[0];
@@ -4091,8 +4226,13 @@ async function drawRegionMap() {
     lineSvg = `<svg class="rm-line" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" /></svg>`;
     dist = `${fmtKm(haversineKm(a, b))} ${other ? 'zwischen euch' : 'bis nach Hause'}`;
   }
-  wrap.innerHTML = '<div class="rm-inner"></div><div class="rm-ctrl"><button type="button" data-z="in" aria-label="Näher">＋</button><button type="button" data-z="out" aria-label="Weiter weg">−</button><button type="button" data-z="me" aria-label="Auf uns zentrieren">⌖</button></div>';
+  wrap.innerHTML = '<div class="rm-inner"></div><div class="rm-ctrl"><button type="button" data-z="in" aria-label="Näher">＋</button><button type="button" data-z="out" aria-label="Weiter weg">−</button><button type="button" data-z="me" aria-label="Auf uns zentrieren">⌖</button><button type="button" data-z="all" aria-label="Ganz Deutschland">🗺️</button></div>';
   const inner = wrap.firstChild;
+  wrap.style.height = `${Hv * cpx}px`;
+  inner.style.width = `${W * cpx}px`; inner.style.height = `${H * cpx}px`;
+  const rm = mapState.rm = { lo0, la1, dlo, dla, cpx, Wv, Hv, W, H, S: 1,
+    X: -((view[0] - lo0) / dlo) * cpx, Y: -((la1 - view[3]) / dla) * cpx };
+  inner.style.transform = `translate3d(${rm.X}px, ${rm.Y}px, 0) scale(1)`;
   cv.className = 'rm-canvas';
   inner.append(cv);
   inner.insertAdjacentHTML('beforeend', `${lineSvg}
@@ -4105,8 +4245,8 @@ async function drawRegionMap() {
       return `<span class="rm-trainer tap${p.live ? ' live' : ''}" style="left:${x}%;top:${y}%" data-enter="${p.pos[0]},${p.pos[1]}" role="button" tabindex="0" aria-label="${esc(p.u.firstName)}: in die Stadt gehen">
         ${src ? `<img src="${esc(src)}" alt="">` : '<i class="pk-dot"></i>'}
         <b>${esc(p.u.firstName)}${where ? ` · ${esc(where.label)}` : ''}</b><small>${p.live ? 'jetzt' : esc(relative(p.at))}</small></span>`;
-    }).join('')}
-    <span class="rm-credit">Natural Earth · GeoNames</span>`);
+    }).join('')}`);
+  wrap.insertAdjacentHTML('beforeend', '<span class="rm-credit">Natural Earth · GeoNames</span>');
   cv.onclick = (e) => {
     if (mapState.dragged) return;
     const rc = cv.getBoundingClientRect();
@@ -4123,40 +4263,7 @@ async function drawRegionMap() {
     el.addEventListener('click', () => { if (!mapState.dragged) go(); });
     el.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
   });
-  // Zoom-Knöpfe: ab jetzt bleibt der Ausschnitt, wo du ihn hinschiebst
-  wrap.querySelectorAll('[data-z]').forEach((btn) => btn.addEventListener('click', () => {
-    const z = btn.dataset.z;
-    if (z === 'me') { mapState.fixedBox = null; mapState.view = 'nah'; if (mapState.myPos) drawRegionMap(); else locateMe(true); return; }
-    const f = z === 'in' ? 0.6 : 1 / 0.6;
-    const h = Math.min(14, Math.max(0.6, (la1 - la0) * f));
-    const w = h * (lo1 - lo0) / (la1 - la0);
-    const cla = (la0 + la1) / 2, clo = (lo0 + lo1) / 2;
-    mapState.fixedBox = [clo - w / 2, cla - h / 2, clo + w / 2, cla + h / 2];
-    drawRegionMap();
-  }));
-  // Mit dem Finger verschieben
-  let drag = null;
-  inner.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, id: e.pointerId, moved: false }; mapState.dragged = false; });
-  inner.addEventListener('pointermove', (e) => {
-    if (!drag || e.pointerId !== drag.id) return;
-    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-    if (!drag.moved && Math.hypot(dx, dy) < 6) return;
-    if (!drag.moved) { drag.moved = true; try { inner.setPointerCapture(e.pointerId); } catch { /* egal */ } }
-    inner.style.transform = `translate(${dx}px, ${dy}px)`;
-  });
-  const end = (e) => {
-    if (!drag || e.pointerId !== drag.id) return;
-    const d = drag; drag = null;
-    if (!d.moved) return;
-    mapState.dragged = true;
-    setTimeout(() => { mapState.dragged = false; }, 80);
-    const rc = inner.getBoundingClientRect();
-    const dLo = -((e.clientX - d.x) / rc.width) * (lo1 - lo0), dLa = ((e.clientY - d.y) / rc.height) * (la1 - la0);
-    mapState.fixedBox = [lo0 + dLo, la0 + dLa, lo1 + dLo, la1 + dLa];
-    drawRegionMap();
-  };
-  inner.addEventListener('pointerup', end);
-  inner.addEventListener('pointercancel', end);
+  bindMapGestures(wrap, inner, rm);
   updateDistBox();
 }
 function syncMapButtons() {
@@ -8726,8 +8833,19 @@ function openDossier(userId) {
  *  blau für Trainer, rosa für Trainerinnen
  * ---------------------------------------------------------------------- */
 
-const APP_VERSION = '2.0.5';
+const APP_VERSION = '2.0.6';
 const CHANGELOG = [
+  {
+    version: '2.0.6', date: '2026-12-11', title: 'Flüssige Karte',
+    intro: 'Die Karte lässt sich jetzt viel geschmeidiger bedienen.',
+    items: [
+      '✋ Ziehen ist flüssig: Die Karte wird größer vorgemalt und beim Verschieben nicht mehr ständig neu gezeichnet – mit Schwung beim Loslassen',
+      '🤏 Mit zwei Fingern rein- und rauszoomen – genau an der Stelle, wo deine Finger sind',
+      '➕ ＋/− zoomen sanft, am Computer geht auch das Mausrad',
+      '🗺️ Neuer Knopf: ganz Deutschland auf einen Blick',
+      '🌲 Bäume und Wellen bleiben beim Verschieben an ihrem Platz',
+    ],
+  },
   {
     version: '2.0.5', date: '2026-12-11', title: 'Seit Juni 2024',
     intro: 'Der Durchhalte-Zähler zählt jetzt die ganze Zeit.',
