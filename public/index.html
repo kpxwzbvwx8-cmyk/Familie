@@ -69,6 +69,9 @@
     <button type="button" data-tab="kalender">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><span>Kalender</span>
     </button>
+    <button type="button" data-tab="karte" hidden>
+      <img class="tm-ico" src="img/townmap.png" alt=""><span>Karte</span>
+    </button>
     <button type="button" data-tab="schande">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 8v8M11 8v8M14 8v8M7 15l10-6"/></svg><span>Schande</span>
     </button>
@@ -89,7 +92,8 @@
         <button type="button" class="ds-item" data-go="kalender" style="--i:4"><img src="img/menu/cal.png" alt=""><span>Kalender</span></button>
         <button type="button" class="ds-item" data-go="einstellungen" style="--i:5"><img src="img/menu/opt.png" alt=""><span>Einstellungen</span></button>
         <button type="button" class="ds-item" data-go="schande" style="--i:6"><img src="img/menu/gear.png" alt=""><span>Board der Schande</span></button>
-        <div class="ds-item ds-free" style="--i:7" aria-hidden="true"></div>
+        <button type="button" class="ds-item" data-go="karte" id="menu-karte" style="--i:7" hidden><img src="img/menu/map.png" alt=""><span>Karte</span></button>
+        <div class="ds-item ds-free" id="menu-karte-free" style="--i:7" aria-hidden="true"></div>
       </div>
     </section>
     <section class="ds-side">

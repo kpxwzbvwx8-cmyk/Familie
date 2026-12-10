@@ -167,7 +167,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 /* ---------- Tableiste ---------- */
 .tabbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
-  display: none; grid-template-columns: repeat(6, 1fr);
+  display: none; grid-auto-flow: column; grid-auto-columns: 1fr;
   height: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
   padding-bottom: env(safe-area-inset-bottom);
   background: var(--surface);
@@ -2762,3 +2762,97 @@ html[data-privacy-pending] #privacy-screen {
 .tone-pick i { font-style: normal; opacity: .55; }
 .tone-pick.on { border-color: #e3350d; background: color-mix(in srgb, #e3350d 9%, var(--surface)); }
 .tone-pick.on i { color: #e3350d; opacity: 1; font-weight: 700; }
+
+/* ---------- Karte (Pokégear) ---------- */
+.karte { display: grid; gap: 14px; padding-bottom: 20px; }
+.gear-card {
+  border-radius: 18px; padding: 10px; color: #fff;
+  background: linear-gradient(160deg, #3d4250, #23262f);
+  border: 3px solid #14161c; box-shadow: var(--shadow), inset 0 2px 0 rgba(255,255,255,.12);
+}
+.gear-head {
+  display: flex; align-items: center; gap: 8px; padding: 2px 4px 8px;
+  font-family: 'Pokemon DS', var(--font, sans-serif); font-size: 1.05rem; letter-spacing: .06em;
+}
+.gear-dot { width: 12px; height: 12px; border-radius: 50%; background: #e3350d; box-shadow: 0 0 0 2px #14161c, 0 0 8px #ff6a4a; flex: none; }
+.gear-sub { font-size: .85rem; opacity: .85; letter-spacing: 0; }
+.gear-set {
+  margin-left: auto; width: 32px; height: 32px; border-radius: 50%; border: 2px solid #14161c;
+  background: #5b6170; color: #fff; font: inherit; font-size: 1rem; cursor: pointer;
+}
+.gear-screen {
+  border-radius: 10px; padding: 12px 12px 10px; color: #1d3b1a;
+  background: repeating-linear-gradient(0deg, rgba(0,0,0,.035) 0 2px, transparent 2px 4px), linear-gradient(180deg, #c8e6a0, #a8d07c);
+  border: 3px solid #14161c; box-shadow: inset 0 0 0 2px rgba(255,255,255,.35);
+}
+.reunion.together .gear-screen { background: repeating-linear-gradient(0deg, rgba(0,0,0,.035) 0 2px, transparent 2px 4px), linear-gradient(180deg, #ffd6e4, #f6a9c4); color: #5a1430; }
+.gear-label, .gear-when { margin: 0; text-align: center; font-weight: 700; }
+.gear-when { font-size: .9rem; opacity: .8; margin-top: 2px; }
+.countdown { display: flex; justify-content: center; align-items: flex-start; gap: 4px; margin: 6px 0 2px; }
+.countdown span { display: grid; justify-items: center; min-width: 52px; }
+.countdown b { font-family: 'Familie GB', 'Pokemon DS', monospace; font-size: 2rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.countdown small { font-size: .72rem; opacity: .75; }
+.countdown i { font-style: normal; font-size: 1.6rem; font-weight: 700; line-height: 1.3; opacity: .6; }
+.route-bar { display: flex; align-items: center; gap: 6px; margin-top: 30px; }
+.route-start, .route-end { font-size: 1.2rem; }
+.route-track { position: relative; flex: 1; height: 12px; border-radius: 6px; background: rgba(0,0,0,.18); border: 2px solid #14161c; }
+.route-fill { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: linear-gradient(180deg, #7ee07a, #3fae3a); transition: width 1s linear; }
+.reunion.together .route-fill { background: linear-gradient(180deg, #ff8fb4, #e0457b); }
+.route-sprite { position: absolute; bottom: 4px; width: 34px; height: 34px; object-fit: contain; image-rendering: pixelated; transform: translateX(-50%); transition: left 1s linear; filter: drop-shadow(0 2px 0 rgba(0,0,0,.25)); }
+.ds-textbox {
+  position: relative; margin-top: 10px; padding: 12px 34px 12px 14px; border-radius: 10px;
+  background: #fff; color: #2a2a2a; border: 3px solid #3a6fbf; box-shadow: inset 0 0 0 3px #a9cdf5;
+  font-weight: 600; line-height: 1.4;
+}
+.ds-textbox p { margin: 0; }
+.tb-arrow { position: absolute; right: 12px; bottom: 6px; color: #e3350d; font-size: .8rem; animation: tb-blink 1s steps(2) infinite; }
+@keyframes tb-blink { 50% { opacity: 0; } }
+
+.endure-body { background: #f7f3e6; color: #2a281f; border-radius: 10px; border: 3px solid #14161c; padding: 12px; }
+.endure-num { display: flex; align-items: center; gap: 12px; }
+.endure-num b { font-family: 'Familie GB', 'Pokemon DS', monospace; font-size: 2.6rem; color: #c0392b; line-height: 1; }
+.endure-num span { font-weight: 700; line-height: 1.25; }
+.endure-body .hint { margin: 6px 0 10px; }
+.badge-case {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px;
+  background: linear-gradient(180deg, #8a5a2b, #6b4220); border: 3px solid #3b2410; border-radius: 10px; padding: 8px;
+}
+.bc-slot { display: grid; justify-items: center; gap: 2px; background: rgba(0,0,0,.22); border-radius: 8px; padding: 4px 0; }
+.bc-slot small { color: #ffe7b8; font-size: .7rem; font-weight: 700; }
+.e-badge { width: 28px; height: 28px; opacity: .55; }
+.e-badge.on { opacity: 1; filter: drop-shadow(0 0 4px rgba(255, 230, 140, .9)); animation: badge-shine 3s ease-in-out infinite; }
+@keyframes badge-shine { 50% { filter: drop-shadow(0 0 8px rgba(255, 240, 170, 1)); } }
+.endure-calc table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+.endure-calc td { padding: 6px 4px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.endure-calc td:last-child { text-align: right; font-weight: 700; white-space: nowrap; }
+.endure-calc tr.sum td { border-bottom: 0; font-size: 1.1rem; color: #c0392b; }
+.endure-calc small { color: var(--muted); }
+
+.map-frame { border-radius: 10px; overflow: hidden; border: 3px solid #14161c; box-shadow: inset 0 0 0 2px rgba(255,255,255,.25); background: #38b8d8; }
+.pkmap { position: relative; min-height: 240px; overflow: hidden; }
+.rm-canvas { display: block; width: 100%; height: auto; image-rendering: pixelated; image-rendering: crisp-edges; cursor: crosshair; }
+.rm-line { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.rm-line line { stroke: #e3350d; stroke-width: 1.6; stroke-dasharray: 1 3; stroke-linecap: square; vector-effect: non-scaling-stroke; }
+.rm-label {
+  position: absolute; transform: translate(-50%, -165%); pointer-events: none; white-space: nowrap;
+  font-family: 'Pokemon DS', sans-serif; font-size: 12px; line-height: 1; color: #fff;
+  text-shadow: 1px 0 #24324a, -1px 0 #24324a, 0 1px #24324a, 0 -1px #24324a, 1px 1px #24324a;
+}
+.rm-home { position: absolute; transform: translate(-50%, -85%); font-size: 18px; filter: drop-shadow(0 1px 0 #14161c); pointer-events: none; }
+.rm-trainer { position: absolute; transform: translate(-50%, -100%); display: grid; justify-items: center; pointer-events: none; z-index: 2; }
+.rm-trainer.live { z-index: 3; }
+.rm-trainer img {
+  width: 36px; height: 36px; object-fit: contain; image-rendering: pixelated;
+  background: #fff; border-radius: 50%; border: 3px solid #e3350d; box-shadow: 0 2px 0 #14161c;
+}
+.rm-trainer.live img { border-color: #3b78d8; animation: pk-pulse 1.6s ease-in-out infinite; }
+@keyframes pk-pulse { 50% { box-shadow: 0 0 0 7px rgba(59, 120, 216, .3), 0 2px 0 #14161c; } }
+.rm-trainer b { margin-top: 2px; padding: 1px 6px; border-radius: 6px; background: #fff; color: #222; font-size: 11px; border: 2px solid #14161c; white-space: nowrap; }
+.rm-trainer small { font-size: 10px; color: #fff; text-shadow: 0 1px 2px #000; }
+.pk-dot { display: block; width: 18px; height: 18px; border-radius: 50%; background: #3b78d8; border: 3px solid #fff; }
+.rm-credit { position: absolute; right: 4px; bottom: 2px; font-size: 9px; color: rgba(255,255,255,.85); pointer-events: none; }
+.map-off { padding: 20px; color: #fff; }
+.map-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.map-hint { color: #c9ccd6; margin: 8px 2px 0; }
+.tabbar .tm-ico { width: 26px; height: 26px; image-rendering: pixelated; filter: grayscale(1) opacity(.65); }
+.tabbar button.active .tm-ico { filter: none; }

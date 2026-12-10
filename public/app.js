@@ -23,6 +23,10 @@ const state = {
   familyCode: null,
   teamPokemon: [],
   teamEgg: null,
+  familyFeatures: {},   // Zusatzfunktionen der Familie (z. B. Karte)
+  reunion: null,
+  locations: [],
+  mapLoaded: false,
   tab: 'start',
   highlight: null,
   expanded: new Set(),
@@ -47,6 +51,7 @@ const TABS = {
   kalender: 'Kalender',
   einstellungen: 'Einstellungen',
   schande: 'Board der Schande',
+  karte: 'Karte',
 };
 const TAB_ALIASES = { austausch: 'start' }; // alte Links (z. B. aus Benachrichtigungen)
 
@@ -3338,6 +3343,619 @@ function setupMenu() {
 }
 
 /* -------------------------------------------------------------------------
+ * Karte (Pokégear-Stil)
+ *  – nur sichtbar, wenn in den Einstellungen aktiviert (bei manchen Familien von Haus aus an)
+ *  – Wiedersehens-Timer bis Freitag mit Spruch des Tages
+ *  – Durchhalte-Zähler mit Orden
+ *  – Karte mit eigenem Standort; Standort teilen ist freiwillig
+ * ---------------------------------------------------------------------- */
+
+const REUNION_DEFAULT = { traveler: null, leaveDay: 1, leaveTime: '05:00', arriveDay: 5, arriveTime: '16:00', since: '2025-07-01', homeLat: null, homeLng: null };
+const WEEKDAY_LONG = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+// Pauschalen für den Durchhalte-Zähler (Arbeitstage pro Jahr)
+const ENDURE_VACATION = 42.5;
+const ENDURE_SICK = 10; // 2 Wochen
+const ENDURE_BADGES = [
+  { days: 10, name: 'Felsorden', c: '#9a8f86' },
+  { days: 25, name: 'Quellorden', c: '#4aa8e0' },
+  { days: 50, name: 'Donnerorden', c: '#f0c020' },
+  { days: 75, name: 'Farborden', c: '#5cc04e' },
+  { days: 100, name: 'Seelenorden', c: '#d85ab0' },
+  { days: 150, name: 'Sumpforden', c: '#e8a020' },
+  { days: 200, name: 'Vulkanorden', c: '#e04a2a' },
+  { days: 250, name: 'Erdorden', c: '#3a9a5a' },
+  { days: 300, name: 'Herzorden', c: '#e0457b' },
+  { days: 365, name: 'Ein-Jahr-Orden', c: '#8a5bd6' },
+  { days: 500, name: 'Meisterorden', c: '#6a4ad8' },
+];
+
+// Sprüche: nach verbleibenden Tagen bis zum Wiedersehen. {name} = wer unterwegs ist.
+const REUNION_QUOTES = {
+  far: [
+    'Ein wilder Montag erscheint! Du setzt „Durchhalten“ ein. Es ist sehr effektiv!',
+    'Neue Woche, neue Route. Am Ende wartet das schönste Pokémon-Center der Welt: zu Hause.',
+    'Tipp von Professor Eich: Vermissen zählt als Training. Du sammelst gerade EP ohne Ende.',
+    'Selbst Relaxo steht irgendwann wieder auf. Und Freitag kommt sowieso.',
+    '{name} ist auf Mission. Deine Aufgabe: Arena-Leiterin der Herzen bleiben.',
+  ],
+  3: [
+    'Noch 3 Tage. Ein Pokéball wackelt auch dreimal – und dann: Gefangen!',
+    'Die Woche hat schon ordentlich KP verloren. Du nicht.',
+    'Magikarp-Tag: sieht nach nichts aus, aber daraus wird was Großes.',
+    'Drei Tage? Das ist kürzer als eine Runde Safari-Zone.',
+  ],
+  2: [
+    'Bergfest! Ab hier geht es nur noch bergab – wie Radfahren auf dem Radweg.',
+    'Halbzeit! Zeit für einen Trank. Oder Schokolade. Wirkt bei Trainern ähnlich.',
+    'Noch 2 Tage. Pikachu würde sagen: Pika-pi! (Heißt so viel wie: Du schaffst das.)',
+    'Zwei Mal schlafen plus ein bisschen. Das schafft sogar ein Knofensa.',
+  ],
+  1: [
+    'Morgen! Aus dem Inneren sind Geräusche zu hören … das Wiedersehen schlüpft bald!',
+    'Noch einmal schlafen. Relaxo wäre stolz auf dich.',
+    'Der Pokégear klingelt schon fast. Nur noch ein Tag!',
+    'Morgen ist {name} wieder in Reichweite. Pokédex schon mal aufladen.',
+  ],
+  0: [
+    'HEUTE! Ein wilder {name} nähert sich deinem Standort!',
+    'Heute ist der Tag. Alle Statuswerte steigen stark!',
+    'Die Heilmelodie läuft gleich – die Familie wird vollständig geheilt.',
+    'Nur noch ein paar Stunden. Pokéball bereithalten – diesmal zum Umarmen.',
+  ],
+  together: [
+    'Party vollständig! Genießt jede Runde.',
+    'Wieder vereint – das ist sehr effektiv! ❤️',
+    'Pause im Pokémon-Center: KP und Herz werden aufgefüllt.',
+    'Kein Timer nötig – {name} ist da. Handy weg, Zeit genießen!',
+  ],
+};
+
+const mapState = { view: 'land', watch: null, lastSent: 0, lastPos: null, myPos: null, tick: null };
+
+function mapEnabled() {
+  const own = lsGet('familie.mapOn', null);
+  return own === null ? Boolean(state.familyFeatures?.karte) : Boolean(own);
+}
+function locShareOn() { return Boolean(lsGet('familie.locShare', false)); }
+
+function syncMapNav() {
+  const on = mapEnabled();
+  const tab = document.querySelector('.tabbar [data-tab=karte]');
+  if (tab) tab.hidden = !on;
+  const tile = $('#menu-karte'), free = $('#menu-karte-free');
+  if (tile) tile.hidden = !on;
+  if (free) free.hidden = on;
+}
+
+async function loadMapData() {
+  const [reunion, locs] = await Promise.all([
+    sb.from('family_reunion').select('*').maybeSingle(),
+    sb.from('user_locations').select('*'),
+  ]);
+  const r = reunion.error ? null : reunion.data;
+  state.reunion = r ? {
+    traveler: r.traveler, leaveDay: r.leave_day, leaveTime: r.leave_time.slice(0, 5), arriveDay: r.arrive_day,
+    arriveTime: r.arrive_time.slice(0, 5), since: r.since, homeLat: r.home_lat, homeLng: r.home_lng, saved: true,
+  } : { ...REUNION_DEFAULT };
+  state.locations = locs.error ? [] : locs.data;
+  state.mapLoaded = true;
+}
+
+async function saveReunion(patch) {
+  const r = { ...state.reunion, ...patch };
+  const row = { traveler: r.traveler, leave_day: r.leaveDay, leave_time: r.leaveTime, arrive_day: r.arriveDay,
+    arrive_time: r.arriveTime, since: r.since, home_lat: r.homeLat, home_lng: r.homeLng, updated_at: new Date().toISOString() };
+  must(await sb.from('family_reunion').upsert(row, { onConflict: 'family_id' }));
+  state.reunion = { ...r, saved: true };
+}
+
+function reunionTraveler() {
+  const r = state.reunion || REUNION_DEFAULT;
+  return userById(r.traveler) || state.users.find((u) => u.gender === 'm') || state.users[0] || null;
+}
+
+/** Letzter Zeitpunkt „Wochentag + Uhrzeit“ vor oder genau bei `now`. isoDay: 1 = Montag … 7 = Sonntag */
+function lastWeekly(now, isoDay, time) {
+  const [h, m] = time.split(':').map(Number);
+  const iso = (now.getDay() + 6) % 7 + 1;
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((iso - isoDay + 7) % 7), h, m);
+  if (d > now) d.setDate(d.getDate() - 7);
+  return d;
+}
+
+function reunionStatus(now = new Date()) {
+  const r = state.reunion || REUNION_DEFAULT;
+  const left = lastWeekly(now, r.leaveDay, r.leaveTime);
+  const back = lastWeekly(now, r.arriveDay, r.arriveTime);
+  const apart = left > back;
+  const from = apart ? left : back;
+  // getrennt → nächstes Wiedersehen, zusammen → nächste Abfahrt
+  const t = new Date(apart ? back : left); t.setDate(t.getDate() + 7);
+  const pct = Math.min(100, Math.max(0, ((now - from) / (t - from)) * 100));
+  return { apart, from, target: t, ms: Math.max(0, t - now), pct, daysLeft: daysBetween(now, t) };
+}
+
+function reunionQuote(st, now = new Date()) {
+  const name = reunionTraveler()?.firstName || 'Er';
+  const pool = !st.apart ? REUNION_QUOTES.together : REUNION_QUOTES[Math.min(st.daysLeft, 4) >= 4 ? 'far' : st.daysLeft];
+  const seed = Math.floor(startOfDay(now).getTime() / 86400000);
+  return pool[seed % pool.length].replaceAll('{name}', name);
+}
+
+function countdownParts(ms) {
+  const s = Math.floor(ms / 1000);
+  return { d: Math.floor(s / 86400), h: Math.floor(s / 3600) % 24, m: Math.floor(s / 60) % 60, s: s % 60 };
+}
+const pad2 = (n) => String(n).padStart(2, '0');
+
+/** Arbeitstage (Mo–Fr ohne gesetzliche Feiertage) seit `since` bis heute, abzüglich anteiliger Urlaubs- und Krankheitstage */
+function endureInfo(now = new Date()) {
+  const since = parseBirthday((state.reunion || REUNION_DEFAULT).since);
+  const today = startOfDay(now);
+  let work = 0;
+  for (let d = new Date(since); d <= today; d = addDays(d, 1)) {
+    const wd = d.getDay();
+    if (wd === 0 || wd === 6) continue;
+    if (holidaysOn(d).some((h) => h.legal)) continue;
+    work++;
+  }
+  const years = Math.max(0, daysBetween(since, today) + 1) / 365.25;
+  const vacation = Math.round(ENDURE_VACATION * years);
+  const sick = Math.round(ENDURE_SICK * years);
+  const days = Math.max(0, work - vacation - sick);
+  const earned = ENDURE_BADGES.filter((b) => days >= b.days);
+  const next = ENDURE_BADGES.find((b) => days < b.days) || null;
+  return { since, work, vacation, sick, days, earned, next };
+}
+
+function badgeSvg(color, on) {
+  return `<svg viewBox="0 0 24 24" class="e-badge${on ? ' on' : ''}" aria-hidden="true">
+    <path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 7L12 17.6 5.8 21.1l1.4-7L2 9.3l7-.8z" fill="${on ? color : '#c9c9c9'}" stroke="${on ? '#3a2a10' : '#9a9a9a'}" stroke-width="1.3" stroke-linejoin="round"/>
+    ${on ? '<path d="M8.5 8.8l2.2-1" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity=".8"/>' : ''}</svg>`;
+}
+
+function renderMap(view) {
+  if (!state.mapLoaded) {
+    view.innerHTML = '<p class="hint" style="padding:20px">Pokégear startet …</p>';
+    loadMapData().then(() => { if (state.tab === 'karte') render(); }).catch((e) => toast(e.message));
+    return;
+  }
+  const r = state.reunion;
+  const st = reunionStatus();
+  const trav = reunionTraveler();
+  const name = trav?.firstName || 'Er';
+  const en = endureInfo();
+  const cd = countdownParts(st.ms);
+  const sprite = trav ? figureSrc(trav, 'head') || figureSrc(trav) : '';
+  const others = state.locations.filter((l) => l.user_id !== state.me?.id);
+  // Timer, Sprüche und Durchhalte-Zähler sind persönlich – nur für Familien, bei denen sie freigeschaltet sind
+  const personal = Boolean(state.familyFeatures?.karte);
+  view.innerHTML = `<div class="karte">
+    ${personal ? `<section class="gear-card reunion ${st.apart ? 'apart' : 'together'}">
+      <div class="gear-head"><span class="gear-dot"></span>POKÉGEAR · ${st.apart ? 'WIEDERSEHEN' : 'ZUSAMMEN'}<button type="button" class="gear-set" id="reunion-set" aria-label="Wiedersehen einstellen">⚙️</button></div>
+      <div class="gear-screen">
+        <p class="gear-label">${st.apart ? `${esc(name)} ist wieder da in` : `${esc(name)} ist da! Nächste Abfahrt in`}</p>
+        <div class="countdown" data-countdown>
+          <span><b data-cd="d">${cd.d}</b><small>Tage</small></span><i>:</i>
+          <span><b data-cd="h">${pad2(cd.h)}</b><small>Std</small></span><i>:</i>
+          <span><b data-cd="m">${pad2(cd.m)}</b><small>Min</small></span><i>:</i>
+          <span><b data-cd="s">${pad2(cd.s)}</b><small>Sek</small></span>
+        </div>
+        <p class="gear-when">${st.apart ? `${WEEKDAY_LONG[r.arriveDay - 1]}, ${esc(r.arriveTime)} Uhr` : `${WEEKDAY_LONG[r.leaveDay - 1]}, ${esc(r.leaveTime)} Uhr`}</p>
+        <div class="route-bar" aria-label="Fortschritt der Woche">
+          <span class="route-start">${st.apart ? '👋' : '🏠'}</span>
+          <span class="route-track"><span class="route-fill" data-route style="width:${st.pct.toFixed(1)}%"></span>
+            ${sprite ? `<img class="route-sprite" data-route-sprite src="${esc(sprite)}" alt="" style="left:${st.pct.toFixed(1)}%">` : ''}</span>
+          <span class="route-end">${st.apart ? '🏠' : '👋'}</span>
+        </div>
+      </div>
+      <div class="ds-textbox"><p>${esc(reunionQuote(st))}</p><span class="tb-arrow" aria-hidden="true">▼</span></div>
+    </section>
+
+    <section class="gear-card endure">
+      <div class="gear-head"><span class="gear-dot"></span>DURCHGEHALTEN<button type="button" class="gear-set" id="endure-info" aria-label="Wie wird gezählt?">?</button></div>
+      <div class="endure-body">
+        <div class="endure-num"><b>${en.days}</b><span>Tage Trennung<br>tapfer überstanden</span></div>
+        <p class="hint">seit ${esc(formatDate(en.since))} · ${en.next ? `noch ${en.next.days - en.days} Tage bis zum ${esc(en.next.name)}` : 'alle Orden gesammelt! 🏆'}</p>
+        <div class="badge-case">${ENDURE_BADGES.map((b) => `<span class="bc-slot" title="${esc(b.name)} · ${b.days} Tage">${badgeSvg(b.c, en.days >= b.days)}<small>${b.days}</small></span>`).join('')}</div>
+      </div>
+    </section>` : ''}
+
+    <section class="gear-card map-card">
+      <div class="gear-head"><span class="gear-dot"></span>KARTE<span class="gear-sub" id="map-dist"></span></div>
+      <div class="map-frame"><div id="pkmap" class="pkmap" role="img" aria-label="Regionskarte mit den Trainern"></div></div>
+      <div class="map-actions">
+        <button type="button" class="btn small" id="map-view">${mapState.view === 'nah' ? '🗺️ Ganz Deutschland' : '🔍 Näher ran'}</button>
+        <button type="button" class="btn small" id="map-me">📍 Wo bin ich?</button>
+        <button type="button" class="btn small" id="map-home">🏠 Hier ist Zuhause</button>
+        <button type="button" class="btn small${locShareOn() ? ' primary' : ''}" id="map-share" aria-pressed="${locShareOn()}">${locShareOn() ? '📡 Standort wird geteilt' : '📡 Standort teilen'}</button>
+      </div>
+      <p class="hint map-hint">${locShareOn()
+        ? 'Dein Standort wird an deine Familie gesendet, solange diese Seite offen ist. Gespeichert wird nur der letzte Punkt.'
+        : 'Teilen ist freiwillig. Ohne Teilen siehst nur du deinen Standort.'}${others.length ? '' : ' Noch teilt niemand sonst seinen Standort.'}</p>
+    </section>
+  </div>`;
+  if (personal) {
+    $('#reunion-set', view).onclick = openReunionSettings;
+    $('#endure-info', view).onclick = () => openEndureInfo(en);
+    startReunionTick();
+  }
+  $('#map-view', view).onclick = () => { mapState.view = mapState.view === 'nah' ? 'land' : 'nah'; drawRegionMap(); };
+  $('#map-me', view).onclick = () => locateMe(true);
+  $('#map-home', view).onclick = setHomeHere;
+  $('#map-share', view).onclick = toggleLocShare;
+  drawRegionMap();
+  if (locShareOn()) startLocWatch();
+}
+
+function startReunionTick() {
+  clearInterval(mapState.tick);
+  mapState.tick = setInterval(() => {
+    if (state.tab !== 'karte' || !document.querySelector('[data-countdown]')) { clearInterval(mapState.tick); return; }
+    const st = reunionStatus();
+    if (st.ms <= 0) { render(); return; }
+    const cd = countdownParts(st.ms);
+    const set = (k, v) => { const el = document.querySelector(`[data-cd="${k}"]`); if (el && el.textContent !== v) el.textContent = v; };
+    set('d', String(cd.d)); set('h', pad2(cd.h)); set('m', pad2(cd.m)); set('s', pad2(cd.s));
+    const f = document.querySelector('[data-route]'); if (f) f.style.width = st.pct.toFixed(1) + '%';
+    const sp = document.querySelector('[data-route-sprite]'); if (sp) sp.style.left = st.pct.toFixed(1) + '%';
+  }, 1000);
+}
+
+function openEndureInfo(en) {
+  openModal(`<div class="modal-head"><h2>So wird gezählt</h2><button class="icon-btn" data-close aria-label="Schließen">✕</button></div>
+    <div class="endure-calc">
+      <p>Gezählt werden die Tage, an denen ${esc(reunionTraveler()?.firstName || 'er')} normalerweise im Dienst und damit weg ist – pauschal gerechnet:</p>
+      <table>
+        <tr><td>Arbeitstage seit ${esc(formatDate(en.since))}<br><small>Mo–Fr ohne gesetzliche Feiertage</small></td><td>${en.work}</td></tr>
+        <tr><td>− Urlaub<br><small>pauschal ${String(ENDURE_VACATION).replace('.', ',')} Tage im Jahr, anteilig</small></td><td>− ${en.vacation}</td></tr>
+        <tr><td>− Krankheit<br><small>pauschal 2 Wochen im Jahr, anteilig</small></td><td>− ${en.sick}</td></tr>
+        <tr class="sum"><td>Tapfer überstanden</td><td>${en.days}</td></tr>
+      </table>
+      <p class="hint">Den Starttag kannst du unter ⚙️ beim Wiedersehen ändern. Alle paar Wochen gibt es einen neuen Orden.</p>
+    </div>
+    <div class="modal-actions"><button type="button" class="btn primary" data-close>Weiter so!</button></div>`);
+}
+
+function openReunionSettings() {
+  const r = state.reunion;
+  const dayOpts = (sel) => WEEKDAY_LONG.map((d, i) => `<option value="${i + 1}"${sel === i + 1 ? ' selected' : ''}>${d}</option>`).join('');
+  const trav = reunionTraveler();
+  openModal(`<div class="modal-head"><h2>Wiedersehen einstellen</h2><button class="icon-btn" data-close aria-label="Schließen">✕</button></div>
+    <form class="form" id="reunion-form">
+      <label class="field"><span>Wer ist unter der Woche unterwegs?</span><select name="traveler">${state.users.map((u) => `<option value="${esc(u.id)}"${trav && trav.id === u.id ? ' selected' : ''}>${esc(fullName(u))}</option>`).join('')}</select></label>
+      <div class="field-row"><label class="field"><span>Abfahrt</span><select name="leaveDay">${dayOpts(r.leaveDay)}</select></label>
+        <label class="field"><span>ungefähr um</span><input type="time" name="leaveTime" value="${esc(r.leaveTime)}" required></label></div>
+      <div class="field-row"><label class="field"><span>Wiedersehen</span><select name="arriveDay">${dayOpts(r.arriveDay)}</select></label>
+        <label class="field"><span>ungefähr um</span><input type="time" name="arriveTime" value="${esc(r.arriveTime)}" required></label></div>
+      <label class="field"><span>Durchhalte-Zähler zählt ab</span><input type="date" name="since" value="${esc(r.since)}" max="${new Date().toLocaleDateString('sv-SE')}" required></label>
+      <p class="hint">Gilt für die ganze Familie – alle sehen denselben Timer.</p>
+      <p role="status" class="error"></p>
+      <div class="modal-actions"><button type="button" class="btn" data-close>Abbrechen</button><button type="submit" class="btn primary">Speichern</button></div>
+    </form>`, {
+    onMount(modal, close) {
+      const form = modal.querySelector('form');
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        const f = form.elements;
+        try {
+          await saveReunion({ traveler: f.traveler.value, leaveDay: Number(f.leaveDay.value), leaveTime: f.leaveTime.value,
+            arriveDay: Number(f.arriveDay.value), arriveTime: f.arriveTime.value, since: f.since.value });
+          close(); render(); toast('Wiedersehen gespeichert 📟');
+        } catch (err) { form.querySelector('[role=status]').textContent = err.message; }
+      };
+    },
+  });
+}
+
+/* ---- Regionskarte im Spiel-Stil: selbst gemalt, keine fremden Kartendienste ----
+ * Länder: Natural Earth (gemeinfrei) · Orte: GeoNames (CC BY 4.0), aufbereitet in karte/region.json */
+const RM_PAL = {
+  sea: [56, 184, 216], wave: [143, 224, 240], shallow: [155, 231, 242],
+  land: [143, 209, 106], foreign: [184, 222, 146], border: [61, 138, 58], fborder: [140, 180, 110],
+  tree: [46, 128, 64], trunk: [92, 70, 40], mount: [168, 116, 66], mountD: [110, 72, 40], snow: [250, 250, 250],
+  route: [240, 160, 64], city: [232, 72, 72], cityD: [106, 26, 26], town: [74, 110, 220], white: [255, 255, 255],
+};
+const RM_COLORS = Object.values(RM_PAL);
+// Gebirge und Wälder (Mittelpunkt, Radius in Grad, Art)
+const RM_TERRAIN = [
+  [47.5, 10.6, 0.45, 'alps'], [47.55, 12.4, 0.4, 'alps'], [47.6, 8.9, 0.25, 'alps'],
+  [51.75, 10.6, 0.2, 'hill'], [48.3, 8.2, 0.45, 'hill'], [50.55, 13.0, 0.3, 'hill'], [49.0, 13.25, 0.35, 'hill'],
+  [50.65, 10.8, 0.25, 'hill'], [51.2, 8.2, 0.3, 'hill'], [50.3, 6.8, 0.3, 'hill'], [50.45, 9.95, 0.2, 'hill'],
+  [50.05, 11.9, 0.2, 'hill'], [49.35, 7.8, 0.3, 'forest'], [53.1, 10.0, 0.35, 'forest'], [51.9, 14.0, 0.3, 'forest'],
+  [49.9, 9.4, 0.3, 'forest'], [52.9, 13.4, 0.3, 'forest'], [53.4, 12.7, 0.3, 'forest'], [48.9, 9.5, 0.3, 'forest'],
+];
+const RM_LAND_BOX = [5.6, 47.2, 15.3, 55.1];
+
+let regionData = null;
+async function loadRegion() {
+  if (!regionData) regionData = await fetch(asset('karte/region.json')).then((r) => { if (!r.ok) throw new Error('Karte fehlt'); return r.json(); });
+  return regionData;
+}
+
+function haversineKm(a, b) {
+  const R = 6371, rad = (x) => (x * Math.PI) / 180;
+  const dLat = rad(b[0] - a[0]), dLng = rad(b[1] - a[1]);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a[0])) * Math.cos(rad(b[0])) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+const fmtKm = (km) => (km < 1 ? `${Math.round(km * 1000)} m` : `${km < 10 ? km.toFixed(1).replace('.', ',') : Math.round(km)} km`);
+
+/** Nächster Ort aus der Ortsliste → „in Kiel“ / „bei Kiel“ */
+function placeNear(pos) {
+  if (!regionData) return null;
+  let best = null, bestScore = Infinity;
+  for (const [name, lat, lng, pop] of regionData.places) {
+    const km = haversineKm(pos, [lat, lng]);
+    const score = km - Math.min(8, Math.log10(pop) * 1.2); // große Städte gewinnen bei Gleichstand
+    if (score < bestScore) { bestScore = score; best = { name, km, pop }; }
+  }
+  if (!best) return null;
+  return { ...best, label: best.km < 4 ? `in ${best.name}` : best.km < 30 ? `bei ${best.name}` : `${fmtKm(best.km)} von ${best.name}` };
+}
+
+function mapPeople() {
+  const me = state.me, out = [];
+  for (const l of state.locations) {
+    if (me && l.user_id === me.id && mapState.myPos) continue;
+    const u = userById(l.user_id);
+    if (u) out.push({ u, pos: [l.lat, l.lng], at: l.updated_at });
+  }
+  if (mapState.myPos && me) out.push({ u: me, pos: mapState.myPos, at: new Date().toISOString(), live: true });
+  return out;
+}
+
+/** Kartenausschnitt: ganz Deutschland oder nah an den Trainern */
+function regionBox(aspect) {
+  const r = state.reunion || REUNION_DEFAULT;
+  const pts = mapPeople().map((p) => p.pos);
+  if (r.homeLat != null) pts.push([r.homeLat, r.homeLng]);
+  const outside = pts.some(([la, lo]) => lo < RM_LAND_BOX[0] || lo > RM_LAND_BOX[2] || la < RM_LAND_BOX[1] || la > RM_LAND_BOX[3]);
+  if (mapState.view !== 'nah' && !outside) return RM_LAND_BOX;
+  const src = pts.length ? pts : [[54.32, 10.13]];
+  let la0 = Math.min(...src.map((p) => p[0])), la1 = Math.max(...src.map((p) => p[0]));
+  let lo0 = Math.min(...src.map((p) => p[1])), lo1 = Math.max(...src.map((p) => p[1]));
+  const kx = Math.cos(((la0 + la1) / 2) * Math.PI / 180);
+  let h = Math.max(1.4, (la1 - la0) * 1.5), w = Math.max(h * aspect / kx, (lo1 - lo0) * 1.4);
+  h = Math.max(h, w * kx / aspect);
+  const cla = (la0 + la1) / 2, clo = (lo0 + lo1) / 2;
+  return [clo - w / 2, cla - h / 2, clo + w / 2, cla + h / 2];
+}
+
+function hash2(x, y) { let h = (x * 374761393 + y * 668265263) ^ 0x5bd1e995; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+
+async function drawRegionMap() {
+  const wrap = $('#pkmap');
+  if (!wrap) return;
+  try { await loadRegion(); } catch { wrap.innerHTML = '<p class="hint map-off">Die Karte konnte nicht geladen werden – bist du online?</p>'; return; }
+  if (!document.body.contains(wrap)) return;
+  const cssW = Math.max(240, wrap.clientWidth || 320);
+  const W = Math.floor(cssW / 2);
+  const H = Math.round(W * 1.25);
+  const box = regionBox(W / H);
+  const [lo0, la0, lo1, la1] = box;
+  const kx = Math.cos(((la0 + la1) / 2) * Math.PI / 180);
+  const sx = W / ((lo1 - lo0) * kx), sy = H / (la1 - la0);
+  const P = (la, lo) => [(lo - lo0) * kx * sx, (la1 - la) * sy];
+  const zoomDeg = la1 - la0; // klein = nah
+  const near = zoomDeg < 4;
+
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  const rgb = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
+  ctx.fillStyle = rgb(RM_PAL.sea); ctx.fillRect(0, 0, W, H);
+  const path = (ring) => { ctx.beginPath(); ring.forEach(([lo, la], i) => { const [x, y] = P(la, lo); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath(); };
+  // flaches Wasser an der Küste
+  ctx.strokeStyle = rgb(RM_PAL.shallow); ctx.lineWidth = 4; ctx.lineJoin = 'round';
+  for (const c of regionData.countries) for (const ring of c.r) { path(ring); ctx.stroke(); }
+  for (const c of regionData.countries) {
+    ctx.fillStyle = rgb(c.de ? RM_PAL.land : RM_PAL.foreign);
+    for (const ring of c.r) { path(ring); ctx.fill(); }
+  }
+  // Grenzen
+  ctx.lineWidth = 1;
+  for (const c of regionData.countries) {
+    ctx.strokeStyle = rgb(c.de ? RM_PAL.border : RM_PAL.fborder);
+    for (const ring of c.r) { path(ring); ctx.stroke(); }
+  }
+  const base = ctx.getImageData(0, 0, W, H).data;
+  const isLand = (x, y) => {
+    x = Math.round(x); y = Math.round(y);
+    if (x < 0 || y < 0 || x >= W || y >= H) return false;
+    const i = (y * W + x) * 4;
+    return base[i + 1] > base[i + 2] + 20; // grün statt blau
+  };
+  const px = (x, y, c) => { ctx.fillStyle = rgb(c); ctx.fillRect(Math.round(x), Math.round(y), 1, 1); };
+  // Wellen im Meer
+  for (let y = 2; y < H; y += 7) for (let x = (y * 3) % 11; x < W; x += 13) {
+    if (!isLand(x, y) && !isLand(x + 3, y) && !isLand(x, y + 3) && hash2(x + Math.round(lo0 * 50), y + Math.round(la0 * 50)) < .55) { ctx.fillStyle = rgb(RM_PAL.wave); ctx.fillRect(x, y, 3, 1); }
+  }
+  // Orte im Ausschnitt
+  const cityMin = near ? 80000 : 200000, townMin = near ? 12000 : 60000;
+  const vis = regionData.places.filter(([, la, lo, pop]) => pop >= townMin && la > la0 && la < la1 && lo > lo0 && lo < lo1)
+    .map(([name, la, lo, pop]) => { const [x, y] = P(la, lo); return { name, la, lo, pop, x, y, big: pop >= cityMin }; });
+  const nearCity = (x, y, d) => vis.some((c) => Math.abs(c.x - x) < d && Math.abs(c.y - y) < d);
+  // Wälder & Berge (Sprites wie auf der Spielkarte)
+  const terr = (la, lo) => {
+    for (const [tla, tlo, rad, kind] of RM_TERRAIN) {
+      const d = Math.hypot((la - tla), (lo - tlo) * kx);
+      if (d < rad) return kind;
+    }
+    return la < 47.75 && lo > 9.5 && lo < 13.1 ? 'alps' : null;
+  };
+  const tree = (x, y) => { px(x, y, RM_PAL.tree); px(x - 1, y + 1, RM_PAL.tree); px(x, y + 1, RM_PAL.tree); px(x + 1, y + 1, RM_PAL.tree); px(x - 1, y + 2, RM_PAL.tree); px(x, y + 2, RM_PAL.tree); px(x + 1, y + 2, RM_PAL.tree); px(x, y + 3, RM_PAL.trunk); };
+  const mountain = (x, y, snow) => {
+    for (let r = 0; r < 5; r++) for (let c = -r; c <= r; c++) px(x + c, y + r, c === -r || c === r || r === 4 ? RM_PAL.mountD : c < 0 ? RM_PAL.mount : RM_PAL.mountD);
+    if (snow) { px(x, y, RM_PAL.snow); px(x - 1, y + 1, RM_PAL.snow); px(x, y + 1, RM_PAL.snow); }
+    for (let r = 1; r < 4; r++) px(x - r + 1, y + r, RM_PAL.mount);
+  };
+  const step = 6;
+  for (let gy = 0; gy < H; gy += step) for (let gx = 0; gx < W; gx += step) {
+    const jx = gx + Math.floor(hash2(gx * 7 + 1, gy) * 4), jy = gy + Math.floor(hash2(gx, gy * 5 + 3) * 4);
+    if (!isLand(jx, jy) || !isLand(jx, jy + 4) || !isLand(jx - 3, jy) || !isLand(jx + 3, jy + 4) || nearCity(jx, jy, 6)) continue;
+    const la = la1 - jy / sy, lo = lo0 + jx / sx / kx;
+    const kind = terr(la, lo);
+    const r = hash2(Math.round(lo * 40), Math.round(la * 40));
+    if (kind === 'alps' && r < .8) mountain(jx, jy, true);
+    else if (kind === 'hill' && r < .55) mountain(jx, jy, false);
+    else if ((kind === 'forest' || kind === 'hill') && r < .8) tree(jx, jy);
+    else if (!kind && r < .09) tree(jx, jy);
+  }
+  // Routen: jede große Stadt mit ihren zwei nächsten Nachbarn verbinden
+  const bigs = vis.filter((c) => c.big);
+  ctx.strokeStyle = rgb(RM_PAL.route); ctx.lineWidth = 2; ctx.lineCap = 'square';
+  const done = new Set();
+  for (const a of bigs) {
+    bigs.filter((b) => b !== a).map((b) => [b, Math.hypot(a.x - b.x, a.y - b.y)]).sort((p, q) => p[1] - q[1]).slice(0, 2).forEach(([b, d]) => {
+      const key = [a.name, b.name].sort().join('|');
+      if (done.has(key) || d > W * .45) return;
+      done.add(key);
+      // Spielkarten-Routen: erst waagerecht, dann senkrecht
+      ctx.beginPath(); ctx.moveTo(Math.round(a.x), Math.round(a.y)); ctx.lineTo(Math.round(b.x), Math.round(a.y)); ctx.lineTo(Math.round(b.x), Math.round(b.y)); ctx.stroke();
+    });
+  }
+  // Städte (rote Kästen) und Orte (blaue Punkte)
+  for (const c of vis) {
+    const x = Math.round(c.x), y = Math.round(c.y);
+    if (c.big) {
+      const s = c.pop >= 500000 ? 3 : 2;
+      ctx.fillStyle = rgb(RM_PAL.cityD); ctx.fillRect(x - s - 1, y - s - 1, s * 2 + 3, s * 2 + 3);
+      ctx.fillStyle = rgb(RM_PAL.city); ctx.fillRect(x - s, y - s, s * 2 + 1, s * 2 + 1);
+      px(x - s, y - s, RM_PAL.white);
+    } else if (isLand(x, y)) {
+      ctx.fillStyle = rgb(RM_PAL.town); ctx.fillRect(x - 1, y - 1, 2, 2);
+    }
+  }
+  // Auf die Spielpalette einrasten → klare Pixel ohne Kantenglättung
+  const img = ctx.getImageData(0, 0, W, H), d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    let best = RM_COLORS[0], bd = Infinity;
+    for (const c of RM_COLORS) { const e = (d[i] - c[0]) ** 2 + (d[i + 1] - c[1]) ** 2 + (d[i + 2] - c[2]) ** 2; if (e < bd) { bd = e; best = c; } }
+    d[i] = best[0]; d[i + 1] = best[1]; d[i + 2] = best[2]; d[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+
+  // Overlay: Namen, Zuhause, Trainer, Route zwischen euch
+  const pct = (la, lo) => { const [x, y] = P(la, lo); return [(x / W) * 100, (y / H) * 100]; };
+  const people = mapPeople();
+  const r = state.reunion || REUNION_DEFAULT;
+  const labelMin = near ? 80000 : 500000;
+  const labels = vis.filter((c) => c.pop >= labelMin).slice(0, near ? 14 : 9);
+  let lineSvg = '', dist = '';
+  const trav = reunionTraveler();
+  const travP = people.find((p) => trav && p.u.id === trav.id) || people[0];
+  const other = people.find((p) => p !== travP);
+  const a = travP?.pos, b = other?.pos || (r.homeLat != null ? [r.homeLat, r.homeLng] : null);
+  if (a && b) {
+    const [ax, ay] = P(a[0], a[1]), [bx, by] = P(b[0], b[1]);
+    lineSvg = `<svg class="rm-line" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" /></svg>`;
+    dist = `${fmtKm(haversineKm(a, b))} ${other ? 'zwischen euch' : 'bis nach Hause'}`;
+  }
+  wrap.innerHTML = '';
+  cv.className = 'rm-canvas';
+  wrap.append(cv);
+  wrap.insertAdjacentHTML('beforeend', `${lineSvg}
+    ${labels.map((c) => { const [x, y] = pct(c.la, c.lo); return `<span class="rm-label" style="left:${x}%;top:${y}%">${esc(c.name)}</span>`; }).join('')}
+    ${r.homeLat != null ? (() => { const [x, y] = pct(r.homeLat, r.homeLng); return `<span class="rm-home" style="left:${x}%;top:${y}%" title="Zuhause">🏠</span>`; })() : ''}
+    ${people.map((p) => {
+      const [x, y] = pct(p.pos[0], p.pos[1]);
+      const src = figureSrc(p.u, 'head') || figureSrc(p.u);
+      const where = placeNear(p.pos);
+      return `<span class="rm-trainer${p.live ? ' live' : ''}" style="left:${x}%;top:${y}%">
+        ${src ? `<img src="${esc(src)}" alt="">` : '<i class="pk-dot"></i>'}
+        <b>${esc(p.u.firstName)}${where ? ` · ${esc(where.label)}` : ''}</b><small>${p.live ? 'jetzt' : esc(relative(p.at))}</small></span>`;
+    }).join('')}
+    <span class="rm-credit">Natural Earth · GeoNames</span>`);
+  cv.onclick = (e) => {
+    const rc = cv.getBoundingClientRect();
+    const la = la1 - ((e.clientY - rc.top) / rc.height) * (la1 - la0);
+    const lo = lo0 + ((e.clientX - rc.left) / rc.width) * (lo1 - lo0);
+    const pl = placeNear([la, lo]);
+    if (pl) toast(`📍 ${pl.km < 4 ? pl.name : 'Nahe ' + pl.name}`);
+  };
+  const dEl = $('#map-dist'); if (dEl) dEl.textContent = dist ? ` · ${dist}` : '';
+  const vb = $('#map-view'); if (vb) vb.textContent = mapState.view === 'nah' ? '🗺️ Ganz Deutschland' : '🔍 Näher ran';
+}
+const drawMapMarkers = () => drawRegionMap();
+
+function geoError(err) {
+  const msg = err && err.code === 1
+    ? 'Kein Zugriff auf den Standort. iPhone: Einstellungen → Datenschutz → Ortungsdienste → Safari-Websites bzw. die App erlauben.'
+    : 'Standort gerade nicht verfügbar.';
+  toast(msg);
+}
+
+function locateMe(center = false) {
+  if (!navigator.geolocation) { toast('Dieses Gerät kann keinen Standort liefern.'); return Promise.resolve(null); }
+  return new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition((pos) => {
+      onPosition(pos);
+      if (center) { mapState.view = 'nah'; drawRegionMap(); }
+      resolve(mapState.myPos);
+    }, (e) => { geoError(e); resolve(null); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+  });
+}
+
+function onPosition(pos) {
+  mapState.myPos = [pos.coords.latitude, pos.coords.longitude];
+  drawMapMarkers();
+  if (locShareOn()) sendLocation(pos);
+}
+
+async function sendLocation(pos) {
+  const now = Date.now();
+  const p = [pos.coords.latitude, pos.coords.longitude];
+  const moved = mapState.lastPos ? haversineKm(mapState.lastPos, p) * 1000 : Infinity;
+  if (now - mapState.lastSent < 60000 && moved < 150) return; // höchstens einmal pro Minute, außer bei größerer Bewegung
+  mapState.lastSent = now; mapState.lastPos = p;
+  // nur auf ca. 1 km genau teilen – die Karte zeigt ohnehin nur den Ort
+  const { error } = await sb.from('user_locations').upsert({ user_id: state.me.id, lat: Math.round(p[0] * 100) / 100, lng: Math.round(p[1] * 100) / 100,
+    accuracy: Math.max(1000, Math.round(pos.coords.accuracy || 0)), updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+  if (error) toast(error.message);
+}
+
+function startLocWatch() {
+  if (mapState.watch != null || !navigator.geolocation) return;
+  mapState.watch = navigator.geolocation.watchPosition(onPosition, geoError, { enableHighAccuracy: true, maximumAge: 30000, timeout: 30000 });
+}
+function stopLocWatch() {
+  if (mapState.watch != null) { navigator.geolocation.clearWatch(mapState.watch); mapState.watch = null; }
+}
+
+async function toggleLocShare() {
+  if (locShareOn()) {
+    lsSet('familie.locShare', false);
+    stopLocWatch();
+    await sb.from('user_locations').delete().eq('user_id', state.me.id);
+    state.locations = state.locations.filter((l) => l.user_id !== state.me.id);
+    toast('Standort wird nicht mehr geteilt – gespeicherter Punkt gelöscht.');
+    render();
+    return;
+  }
+  const ok = await dsAsk('Deinen Standort mit der Familie teilen? Gesendet wird nur, solange die Karte offen ist. Gespeichert wird nur dein letzter Punkt. Du kannst es jederzeit wieder ausschalten.', { yes: '📡 Ja, teilen', no: 'Abbrechen' });
+  if (!ok) return;
+  lsSet('familie.locShare', true);
+  mapState.lastSent = 0;
+  const pos = await locateMe(true);
+  if (!pos) { lsSet('familie.locShare', false); return; }
+  render();
+}
+
+async function setHomeHere() {
+  const pos = mapState.myPos || await locateMe();
+  if (!pos) return;
+  const ok = await dsAsk('Deinen aktuellen Standort als Zuhause der Familie festlegen?', { yes: '🏠 Ja, hier ist Zuhause', no: 'Abbrechen' });
+  if (!ok) return;
+  try {
+    // auf ca. 100 m runden – genauer muss „Zuhause“ nicht sein
+    await saveReunion({ homeLat: Math.round(pos[0] * 1000) / 1000, homeLng: Math.round(pos[1] * 1000) / 1000 });
+    drawRegionMap();
+    toast('Zuhause gespeichert 🏠');
+  } catch (e) { toast(e.message); }
+}
+
+/* -------------------------------------------------------------------------
  * Einstellungen
  * ---------------------------------------------------------------------- */
 
@@ -3369,6 +3987,7 @@ function privacyNoticeHtml() {
     <li><b>Optionale Benachrichtigungen</b> verwenden den Push-Dienst deines Browsers oder Betriebssystems, etwa von Apple, Google oder Mozilla. Der Dienst erhält die Geräte-Zieladresse und verschlüsselte Nachrichten. Titel und Text können auf deinem Sperrbildschirm erscheinen.</li>
     <li><b>Kalenderexporte</b> geben ausgewählte Inhalte an die von dir gewählte Kalender-App und gegebenenfalls deren Cloudanbieter weiter. Wer deinen persönlichen Abo-Link erhält, kann damit Familientermine abrufen.</li></ul>
     <p>Wenn du Fotos oder Angaben über andere teilst, kläre das vorher mit ihnen. Über die HSV-Funktion fragt der App-Server öffentliche Spielpläne bei OpenLigaDB ab. Beim Anzeigen von Vereinswappen lädt dein Browser Bilder beim jeweiligen Bildanbieter. Dabei erhält dieser deine IP-Adresse. Die HSV-Anzeige kannst du in den Einstellungen ausschalten.</p>
+    <p><b>Karte (falls eingeschaltet):</b> Die Karte wird in der App selbst gemalt – es werden keine Kartendienste abgefragt. Deinen Standort fragt die App nur ab, wenn du es antippst. Teilen ist freiwillig: Dann wird dein letzter Standort, auf etwa 1 km gerundet, für deine Familie gespeichert, solange die Karte offen ist. Ausschalten löscht ihn sofort, ebenso ein Widerruf der Einwilligung.</p>
     <h3>Einwilligung und Speicherung</h3>
     <p>Für die beschriebenen Familienfunktionen bitten wir um deine Einwilligung nach Art. 6 Abs. 1 Buchst. a DSGVO. Wir speichern dazu deine Konto-ID, die Fassung des Hinweises sowie den Zeitpunkt deiner Zustimmung und eines Widerrufs. Ohne Zustimmung bleibt der Familienbereich geschlossen.</p>
     <p>Konto und Inhalte bleiben grundsätzlich bis zur Löschung gespeichert. Für Karten mit Löschdatum gilt die eingestellte Frist. Kopien in Aufgaben oder externen Kalendern können nach der Löschung des Originals fortbestehen. ${esc(privacy.retention || '')}</p>
@@ -3487,6 +4106,10 @@ function renderSettings(view) {
         <button class="btn small" id="set-hsv">${hsvEnabled() ? 'Ausblenden' : 'Einblenden'}</button>
       </div>
       <div class="setting-row">
+        <div><b>Karte</b><p class="hint">${mapEnabled() ? 'an – Wiedersehens-Timer, Durchhalte-Zähler und Karte' : 'aus'}</p></div>
+        <button class="btn small" id="set-map">${mapEnabled() ? 'Ausblenden' : 'Einblenden'}</button>
+      </div>
+      <div class="setting-row">
         <div><b>Datenschutz</b><p class="hint">Hinweis lesen und Einwilligung verwalten</p></div>
         <button class="btn small" id="set-privacy">Öffnen</button>
       </div>
@@ -3513,6 +4136,13 @@ function renderSettings(view) {
   $('#set-privacy', view).addEventListener('click', openPrivacySettings);
   $('#set-update', view).addEventListener('click', checkForUpdate);
   $('#set-log', view).addEventListener('click', () => openDiary(0));
+  $('#set-map', view).addEventListener('click', async () => {
+    const on = !mapEnabled();
+    lsSet('familie.mapOn', on);
+    if (!on && locShareOn()) { lsSet('familie.locShare', false); stopLocWatch(); await sb.from('user_locations').delete().eq('user_id', state.me.id); }
+    render();
+    toast(on ? 'Karte ist jetzt im Menü 🗺️' : 'Karte ausgeblendet');
+  });
   $('#set-hsv', view).addEventListener('click', () => { lsSet('familie.hsvOn', !hsvEnabled()); render(); });
   const badgeBtn = $('#set-badge', view);
   if (badgeBtn) badgeBtn.addEventListener('click', () => { lsSet('familie.badgeOn', !badgeEnabled()); syncDiaryButton(); render(); });
@@ -7455,8 +8085,23 @@ function openDossier(userId) {
  *  blau für Trainer, rosa für Trainerinnen
  * ---------------------------------------------------------------------- */
 
-const APP_VERSION = '1.3.5';
+const APP_VERSION = '2.0.0';
 const CHANGELOG = [
+  {
+    version: '2.0.0', date: '2026-12-10', title: 'Die Karte',
+    intro: 'Großes Update! Im Menü gibt es jetzt die Karte – eine kleine Regionskarte wie im Spiel, auf der ihr seht, in welchem Ort eure Trainer gerade unterwegs sind.',
+    items: [
+      'Neu: 🗺️ Karte – selbst gemalt im Spiel-Stil mit Meer, Wäldern, Gebirgen, Städten als roten Kästen und Routen',
+      'Die Trainer stehen an ihrem Ort, z. B. „Jan · in Kiel“ – kein Stadtplan, nur wo ungefähr jemand ist',
+      '📍 Wo bin ich? zeigt dich selbst, 🔍 Näher ran zoomt auf eure Gegend, 🏠 legt das Zuhause der Familie fest',
+      '📡 Standort teilen ist freiwillig und nur auf ca. 1 km genau – ausschalten löscht ihn sofort',
+      'Die Karte schaltest du unter Einstellungen → Karte ein oder aus',
+      { only: 'karte', text: '📟 Pokégear-Wiedersehen: Countdown bis Freitag mit Spruch des Tages – Abfahrt und Ankunft unter ⚙️ einstellbar' },
+      { only: 'karte', text: '🏅 Durchgehalten: Wie viele Tage Trennung schon tapfer überstanden sind – mit Orden alle paar Wochen' },
+      '🎵 Benachrichtigungston: 15 Pokémon-Töne zur Auswahl, von „Pika!“ bis Pokémon-Center (Einstellungen → Benachrichtigungston)',
+      'Eingebettete Notizen: freigegebene kann man direkt in der Aufgabe oder im Termin beschreiben, feste werden automatisch nachgezogen',
+    ],
+  },
   {
     version: '1.3.5', date: '2026-12-01', title: 'Wiederholen ohne Ende',
     items: [
@@ -7791,7 +8436,7 @@ function diaryPageHtml(entry) {
     <div class="diary-line diary-head"><span>${esc(date)}</span><span>${esc(weekday)}</span><span class="diary-ver">v${esc(entry.version)}</span></div>
     <div class="diary-line diary-title">${esc(entry.title)}</div>
     ${entry.intro ? `<p class="diary-intro">${esc(entry.intro)}</p>` : ''}
-    ${entry.items.map((t) => `<div class="diary-line">– ${esc(t)}</div>`).join('')}
+    ${entry.items.filter((t) => typeof t === 'string' || state.familyFeatures?.[t.only]).map((t) => `<div class="diary-line">– ${esc(typeof t === 'string' ? t : t.text)}</div>`).join('')}
     <div class="diary-line"></div><div class="diary-line"></div>
   </div>`;
 }
@@ -8026,7 +8671,11 @@ function render() {
     return;
   }
 
+  syncMapNav();
+  if (state.tab === 'karte' && !mapEnabled() && state.featuresLoaded) state.tab = 'einstellungen';
+  if (state.tab !== 'karte') stopLocWatch();
   switch (state.tab) {
+    case 'karte': return renderMap(view);
     case 'start': return renderAustausch(view);
     case 'einstellungen': return renderSettings(view);
     case 'notizen': return renderNotes(view);
@@ -8064,6 +8713,9 @@ async function loadFamilyTeam() {
   const [extras, pets] = await Promise.all([sb.rpc('get_family_team').then(must), sb.from('pets').select('*').order('name').then(must)]);
   state.teamPokemon = pets.map(mapPet);
   state.teamEgg = extras?.egg || null;
+  state.familyFeatures = extras?.features || {};
+  state.featuresLoaded = true;
+  syncMapNav();
 }
 
 async function loadUsers() {
@@ -8212,6 +8864,16 @@ function startRealtime() {
       const ed = document.querySelector('.modal.note-modal');
       if (ed) ed.dispatchEvent(new Event('note-remote'));
       else if (state.tab === 'notizen') render();
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'user_locations' }, async () => {
+      if (!state.mapLoaded) return;
+      const { data } = await sb.from('user_locations').select('*');
+      if (data) { state.locations = data; drawMapMarkers(); }
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'family_reunion' }, async () => {
+      if (!state.mapLoaded) return;
+      await loadMapData().catch(() => {});
+      if (state.tab === 'karte') render();
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'strike_rules' }, ({ new: row }) => {
       upsertBy(state.rules, mapRule(row));
