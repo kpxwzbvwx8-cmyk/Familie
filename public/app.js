@@ -3562,10 +3562,13 @@ function renderMap(view) {
     </section>` : ''}
 
     <section class="gear-card map-card">
-      <div class="gear-head"><span class="gear-dot"></span>KARTE<span class="gear-sub" id="map-dist"></span></div>
+      <div class="gear-head"><span class="gear-dot"></span>KARTE</div>
       <div class="map-frame"><div id="pkmap" class="pkmap" role="img" aria-label="Regionskarte mit den Trainern"></div></div>
+      <div class="dist-box" id="dist-box" hidden><span data-dist-text></span><button type="button" class="galileo-btn" id="galileo" aria-label="Galileo-Umrechnung" title="Galileo-Umrechnung">⚽</button></div>
+      <p class="hint map-tap" id="map-hint-tap"></p>
       <div class="map-actions">
-        <button type="button" class="btn small" id="map-view">${mapState.view === 'nah' ? '🗺️ Ganz Deutschland' : '🔍 Näher ran'}</button>
+        <button type="button" class="btn small" id="map-view">🔍 Näher ran</button>
+        <button type="button" class="btn small" id="map-city">🏙️ In die Stadt</button>
         <button type="button" class="btn small" id="map-me">📍 Wo bin ich?</button>
         <button type="button" class="btn small" id="map-home">🏠 Hier ist Zuhause</button>
         <button type="button" class="btn small${locShareOn() ? ' primary' : ''}" id="map-share" aria-pressed="${locShareOn()}">${locShareOn() ? '📡 Standort wird geteilt' : '📡 Standort teilen'}</button>
@@ -3580,7 +3583,9 @@ function renderMap(view) {
     $('#endure-info', view).onclick = () => openEndureInfo(en);
     startReunionTick();
   }
-  $('#map-view', view).onclick = () => { mapState.view = mapState.view === 'nah' ? 'land' : 'nah'; drawRegionMap(); };
+  $('#map-view', view).onclick = () => { if (mapState.city) { leaveCity(); return; } mapState.view = mapState.view === 'nah' ? 'land' : 'nah'; drawRegionMap(); };
+  $('#map-city', view).onclick = enterCityAuto;
+  $('#galileo', view).onclick = openGalileo;
   $('#map-me', view).onclick = () => locateMe(true);
   $('#map-home', view).onclick = setHomeHere;
   $('#map-share', view).onclick = toggleLocShare;
@@ -3729,6 +3734,8 @@ async function drawRegionMap() {
   if (!wrap) return;
   try { await loadRegion(); } catch { wrap.innerHTML = '<p class="hint map-off">Die Karte konnte nicht geladen werden – bist du online?</p>'; return; }
   if (!document.body.contains(wrap)) return;
+  syncMapButtons();
+  if (mapState.city) return drawCityMap(wrap);
   const cssW = Math.max(240, wrap.clientWidth || 320);
   const W = Math.floor(cssW / 2);
   const H = Math.round(W * 1.25);
@@ -3862,7 +3869,7 @@ async function drawRegionMap() {
       const [x, y] = pct(p.pos[0], p.pos[1]);
       const src = figureSrc(p.u, 'head') || figureSrc(p.u);
       const where = placeNear(p.pos);
-      return `<span class="rm-trainer${p.live ? ' live' : ''}" style="left:${x}%;top:${y}%">
+      return `<span class="rm-trainer tap${p.live ? ' live' : ''}" style="left:${x}%;top:${y}%" data-enter="${p.pos[0]},${p.pos[1]}" role="button" tabindex="0" aria-label="${esc(p.u.firstName)}: in die Stadt gehen">
         ${src ? `<img src="${esc(src)}" alt="">` : '<i class="pk-dot"></i>'}
         <b>${esc(p.u.firstName)}${where ? ` · ${esc(where.label)}` : ''}</b><small>${p.live ? 'jetzt' : esc(relative(p.at))}</small></span>`;
     }).join('')}
@@ -3872,12 +3879,259 @@ async function drawRegionMap() {
     const la = la1 - ((e.clientY - rc.top) / rc.height) * (la1 - la0);
     const lo = lo0 + ((e.clientX - rc.left) / rc.width) * (lo1 - lo0);
     const pl = placeNear([la, lo]);
-    if (pl) toast(`📍 ${pl.km < 4 ? pl.name : 'Nahe ' + pl.name}`);
+    if (!pl) return;
+    // in den Ort hineingehen – Mittelpunkt ist der Ort selbst
+    const hit = regionData.places.find((x) => x[0] === pl.name);
+    enterCity(hit ? [hit[1], hit[2]] : [la, lo], pl.name);
   };
-  const dEl = $('#map-dist'); if (dEl) dEl.textContent = dist ? ` · ${dist}` : '';
-  const vb = $('#map-view'); if (vb) vb.textContent = mapState.view === 'nah' ? '🗺️ Ganz Deutschland' : '🔍 Näher ran';
+  wrap.querySelectorAll('[data-enter]').forEach((el) => {
+    const go = () => { const pos = el.dataset.enter.split(',').map(Number); enterCity(pos, placeNear(pos)?.name || 'Stadt'); };
+    el.addEventListener('click', go);
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+  });
+  updateDistBox();
+}
+function syncMapButtons() {
+  const vb = $('#map-view');
+  if (vb) vb.textContent = mapState.city ? '🗺️ Zurück zur Karte' : mapState.view === 'nah' ? '🗺️ Ganz Deutschland' : '🔍 Näher ran';
+  const cb = $('#map-city'); if (cb) cb.hidden = Boolean(mapState.city);
+  const h = $('#map-hint-tap'); if (h) h.textContent = mapState.city ? 'Straßen: © OpenStreetMap-Mitwirkende' : 'Tipp: Tippe auf eine Stadt oder einen Trainer, um hineinzugehen.';
+}
+function enterCityAuto() {
+  const people = mapPeople();
+  const me = people.find((p) => p.live) || people.find((p) => p.u.id === state.me?.id);
+  const others = people.filter((p) => p !== me);
+  const near = me && others.find((o) => haversineKm(me.pos, o.pos) < 25);
+  const target = near ? [(me.pos[0] + near.pos[0]) / 2, (me.pos[1] + near.pos[1]) / 2] : (me || people[0])?.pos;
+  if (!target) { toast('Tippe erst auf „📍 Wo bin ich?“ oder teile deinen Standort.'); return; }
+  enterCity(target, placeNear(target)?.name || 'Stadt');
 }
 const drawMapMarkers = () => drawRegionMap();
+
+/* ---- Stadtansicht: in eine Stadt „hineingehen“ ------------------------
+ * Straßen, Wasser, Parks & Co. kommen live von OpenStreetMap (Overpass-API)
+ * und werden im Stil einer Pokémon-Stadtkarte selbst gemalt. */
+const CITY_PAL = {
+  sea: [56, 184, 216], wave: [143, 224, 240], grass: [152, 216, 112], park: [112, 192, 80],
+  res: [232, 220, 184], shop: [240, 204, 168], ind: [200, 196, 212], sand: [240, 224, 160],
+  road1: [248, 184, 88], edge: [150, 124, 84], road2: [252, 250, 242], road3: [210, 196, 160],
+  rail: [96, 96, 110], tree: [46, 128, 64], trunk: [92, 70, 40], roofR: [216, 72, 64], roofB: [72, 112, 216],
+  wall: [250, 250, 250], dark: [60, 60, 70],
+};
+const CITY_COLORS = Object.values(CITY_PAL);
+const OVERPASS_URL = 'https://overpass-api.de/api/interpreter';
+
+function cityBox(aspect) {
+  const c = mapState.city;
+  const ppl = mapPeople().map((p) => p.pos).filter((p) => haversineKm(p, c.center) < 20);
+  const pts = ppl.length ? [...ppl, c.center] : [c.center];
+  let la0 = Math.min(...pts.map((p) => p[0])), la1 = Math.max(...pts.map((p) => p[0]));
+  let lo0 = Math.min(...pts.map((p) => p[1])), lo1 = Math.max(...pts.map((p) => p[1]));
+  const kx = Math.cos(((la0 + la1) / 2) * Math.PI / 180);
+  let h = Math.min(0.14, Math.max(0.028, (la1 - la0) * 1.5)), w = Math.max(h * aspect / kx, (lo1 - lo0) * 1.4);
+  h = Math.max(h, w * kx / aspect);
+  const cla = (la0 + la1) / 2, clo = (lo0 + lo1) / 2;
+  return [clo - w / 2, cla - h / 2, clo + w / 2, cla + h / 2];
+}
+
+async function fetchCityData(box) {
+  const [w, s, e, n] = box.map((v) => Math.round(v * 1000) / 1000);
+  const key = `familie.city:${s},${w},${n},${e}`;
+  try { const hit = JSON.parse(localStorage.getItem(key) || 'null'); if (hit && Date.now() - hit.t < 7 * 864e5) return hit.d; } catch { /* egal */ }
+  const big = n - s > 0.06; // großer Ausschnitt → nur wichtige Straßen
+  const hw = big ? 'motorway|trunk|primary|secondary|tertiary' : 'motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|pedestrian|service|footway|cycleway|path';
+  const bb = `(${s},${w},${n},${e})`;
+  const q = `[out:json][timeout:25];(
+    way["highway"~"^(${hw})$"]${bb};
+    way["natural"~"^(water|wood|coastline|beach)$"]${bb}; relation["natural"="water"]${bb};
+    way["waterway"~"^(river|canal|stream|riverbank)$"]${bb};
+    way["leisure"~"^(park|garden|pitch|playground)$"]${bb};
+    way["landuse"~"^(forest|grass|meadow|cemetery|recreation_ground|village_green|residential|commercial|retail|industrial|reservoir)$"]${bb};
+    way["railway"="rail"]${bb};
+  );out geom qt;`;
+  const res = await fetch(OVERPASS_URL, { method: 'POST', body: new URLSearchParams({ data: q }) });
+  if (!res.ok) throw new Error('Stadtdaten gerade nicht erreichbar');
+  const json = await res.json();
+  // kompakt speichern: [Art, [[lat, lon], …]]
+  const MAJOR = /^(motorway|trunk|primary|secondary)$/, MID = /^(tertiary|residential|unclassified|living_street)$/;
+  const items = [];
+  const add = (kind, geom) => { if (geom && geom.length > 1) items.push([kind, geom.map((g) => [Math.round(g.lat * 1e5) / 1e5, Math.round(g.lon * 1e5) / 1e5])]); };
+  for (const el of json.elements || []) {
+    const t = el.tags || {};
+    let kind = null;
+    if (t.highway) kind = MAJOR.test(t.highway) ? 'road1' : MID.test(t.highway) ? 'road2' : 'road3';
+    else if (t.railway) kind = 'rail';
+    else if (t.natural === 'coastline') kind = 'coast';
+    else if (t.natural === 'water' || t.landuse === 'reservoir' || t.waterway === 'riverbank') kind = 'water';
+    else if (t.waterway) kind = t.waterway === 'stream' ? 'stream' : 'river';
+    else if (t.natural === 'beach') kind = 'sand';
+    else if (t.natural === 'wood' || t.landuse === 'forest') kind = 'forest';
+    else if (t.leisure || /grass|meadow|cemetery|recreation_ground|village_green/.test(t.landuse || '')) kind = 'park';
+    else if (t.landuse === 'residential') kind = 'res';
+    else if (t.landuse === 'commercial' || t.landuse === 'retail') kind = 'shop';
+    else if (t.landuse === 'industrial') kind = 'ind';
+    if (!kind) continue;
+    if (el.type === 'relation') (el.members || []).filter((m) => m.role === 'outer').forEach((m) => add(kind, m.geometry));
+    else add(kind, el.geometry);
+  }
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith('familie.city:')) localStorage.removeItem(k); // nur die letzte Stadt merken
+    localStorage.setItem(key, JSON.stringify({ t: Date.now(), d: items }));
+  } catch { /* zu groß oder privat */ }
+  return items;
+}
+
+async function drawCityMap(wrap) {
+  const cssW = Math.max(240, wrap.clientWidth || 320);
+  const W = Math.floor(cssW / 2), H = Math.round(W * 1.25);
+  const box = cityBox(W / H);
+  const [lo0, la0, lo1, la1] = box;
+  const token = (mapState.cityToken = (mapState.cityToken || 0) + 1);
+  if (!wrap.querySelector('.rm-canvas')) wrap.innerHTML = '<p class="hint map-off">Du betrittst die Stadt …</p>';
+  let items;
+  try { items = await fetchCityData(box); } catch (e) {
+    if (token !== mapState.cityToken) return;
+    wrap.innerHTML = `<p class="hint map-off">${esc(e.message)} – versuch es gleich nochmal.</p><button type="button" class="btn small city-back-inline" id="city-back2">🗺️ Zurück zur Karte</button>`;
+    $('#city-back2', wrap).onclick = leaveCity;
+    return;
+  }
+  if (token !== mapState.cityToken || !document.body.contains(wrap)) return;
+  const kx = Math.cos(((la0 + la1) / 2) * Math.PI / 180);
+  const sx = W / ((lo1 - lo0) * kx), sy = H / (la1 - la0);
+  const P = (la, lo) => [(lo - lo0) * kx * sx, (la1 - la) * sy];
+  const mPerPx = ((la1 - la0) * 111320) / H;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  const rgb = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
+  // Grund: Land (Wiese) und Meer aus der Regionskarte
+  ctx.fillStyle = rgb(CITY_PAL.sea); ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = rgb(CITY_PAL.grass);
+  for (const c of regionData.countries) for (const ring of c.r) {
+    ctx.beginPath(); ring.forEach(([lo, la], i) => { const [x, y] = P(la, lo); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath(); ctx.fill();
+  }
+  const poly = (g) => { ctx.beginPath(); g.forEach(([la, lo], i) => { const [x, y] = P(la, lo); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); };
+  const fill = (kinds, color) => { ctx.fillStyle = rgb(color); for (const [k, g] of items) if (kinds.includes(k)) { poly(g); ctx.closePath(); ctx.fill(); } };
+  const line = (kind, color, width) => { ctx.strokeStyle = rgb(color); ctx.lineWidth = width; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; for (const [k, g] of items) if (k === kind) { poly(g); ctx.stroke(); } };
+  fill(['res'], CITY_PAL.res); fill(['shop'], CITY_PAL.shop); fill(['ind'], CITY_PAL.ind);
+  fill(['park', 'forest'], CITY_PAL.park); fill(['sand'], CITY_PAL.sand);
+  fill(['water'], CITY_PAL.sea);
+  const px1 = Math.max(1, Math.round(12 / mPerPx));
+  line('coast', CITY_PAL.sand, 2);
+  line('river', CITY_PAL.sea, Math.max(2, px1 * 2)); line('stream', CITY_PAL.sea, 1);
+  // Bahn: dunkle Linie
+  line('rail', CITY_PAL.rail, 1);
+  // Straßen: kleine zuerst, dann große mit Rand
+  line('road3', CITY_PAL.road3, 1);
+  line('road2', CITY_PAL.edge, Math.max(3, px1 + 2)); line('road2', CITY_PAL.road2, Math.max(1, px1));
+  line('road1', CITY_PAL.edge, Math.max(4, px1 * 2 + 2)); line('road1', CITY_PAL.road1, Math.max(2, px1 * 2));
+  const base = ctx.getImageData(0, 0, W, H).data;
+  const at = (x, y) => { if (x < 0 || y < 0 || x >= W || y >= H) return null; const i = (y * W + x) * 4; return [base[i], base[i + 1], base[i + 2]]; };
+  const same = (a, c) => a && Math.abs(a[0] - c[0]) + Math.abs(a[1] - c[1]) + Math.abs(a[2] - c[2]) < 30;
+  const areaIs = (x, y, w, h, c) => { for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) if (!same(at(xx, yy), c)) return false; return true; };
+  const px = (x, y, c) => { ctx.fillStyle = rgb(c); ctx.fillRect(x, y, 1, 1); };
+  // Häuser (rote Dächer) in Wohngebieten, blaue Dächer bei Geschäften; Bäume in Parks; Wellen im Wasser
+  const house = (x, y, roof) => {
+    for (let c = 0; c < 6; c++) { px(x + c, y + 1, roof); px(x + c, y + 2, roof); }
+    for (let c = 1; c < 5; c++) px(x + c, y, roof);
+    for (let c = 0; c < 6; c++) { px(x + c, y + 3, CITY_PAL.wall); px(x + c, y + 4, CITY_PAL.wall); }
+    px(x + 2, y + 4, CITY_PAL.dark); px(x + 4, y + 3, CITY_PAL.roofB);
+  };
+  const tree = (x, y) => { [[0, 0], [-1, 1], [0, 1], [1, 1], [-1, 2], [0, 2], [1, 2]].forEach(([dx, dy]) => px(x + dx, y + dy, CITY_PAL.tree)); px(x, y + 3, CITY_PAL.trunk); };
+  const seed = (x, y) => hash2(x + Math.round(lo0 * 3000), y + Math.round(la0 * 3000));
+  for (let y = 1; y < H - 6; y += 8) for (let x = 1; x < W - 7; x += 8) {
+    const r = seed(x, y);
+    if (areaIs(x, y, 7, 6, CITY_PAL.res) && r < .75) house(x, y, CITY_PAL.roofR);
+    else if (areaIs(x, y, 7, 6, CITY_PAL.shop) && r < .7) house(x, y, CITY_PAL.roofB);
+    else if (areaIs(x - 1, y, 3, 4, CITY_PAL.park) && r < .6) tree(x, y);
+    else if (areaIs(x, y, 4, 1, CITY_PAL.sea) && r < .4) { ctx.fillStyle = rgb(CITY_PAL.wave); ctx.fillRect(x, y, 3, 1); }
+  }
+  // Palette einrasten
+  const img = ctx.getImageData(0, 0, W, H), d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    let best = CITY_COLORS[0], bd = Infinity;
+    for (const c of CITY_COLORS) { const e = (d[i] - c[0]) ** 2 + (d[i + 1] - c[1]) ** 2 + (d[i + 2] - c[2]) ** 2; if (e < bd) { bd = e; best = c; } }
+    d[i] = best[0]; d[i + 1] = best[1]; d[i + 2] = best[2]; d[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  // Overlay
+  const pct = (la, lo) => { const [x, y] = P(la, lo); return [(x / W) * 100, (y / H) * 100]; };
+  const people = mapPeople().filter((p) => p.pos[0] > la0 && p.pos[0] < la1 && p.pos[1] > lo0 && p.pos[1] < lo1);
+  const r = state.reunion || REUNION_DEFAULT;
+  let lineSvg = '';
+  if (people.length > 1) {
+    const [ax, ay] = P(...people[0].pos), [bx, by] = P(...people[1].pos);
+    lineSvg = `<svg class="rm-line" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" /></svg>`;
+  }
+  const barM = [100, 200, 500, 1000, 2000, 5000].find((m) => m / mPerPx > W * .18) || 5000;
+  wrap.innerHTML = '';
+  cv.className = 'rm-canvas';
+  wrap.append(cv);
+  const home = r.homeLat != null && r.homeLat > la0 && r.homeLat < la1 && r.homeLng > lo0 && r.homeLng < lo1;
+  wrap.insertAdjacentHTML('beforeend', `${lineSvg}
+    <span class="city-sign">🏙️ ${esc(mapState.city.name)}</span>
+    ${home ? (() => { const [x, y] = pct(r.homeLat, r.homeLng); return `<span class="rm-home" style="left:${x}%;top:${y}%" title="Zuhause">🏠</span>`; })() : ''}
+    ${people.map((p) => { const [x, y] = pct(p.pos[0], p.pos[1]); const src = figureSrc(p.u, 'head') || figureSrc(p.u);
+      return `<span class="rm-trainer${p.live ? ' live' : ''}" style="left:${x}%;top:${y}%">${src ? `<img src="${esc(src)}" alt="">` : '<i class="pk-dot"></i>'}<b>${esc(p.u.firstName)}</b><small>${p.live ? 'jetzt' : esc(relative(p.at))}</small></span>`; }).join('')}
+    <span class="city-scale"><i style="width:${(barM / mPerPx / W) * 100}%"></i>${barM >= 1000 ? barM / 1000 + ' km' : barM + ' m'}</span>
+    <span class="rm-credit">© OpenStreetMap-Mitwirkende</span>`);
+  updateDistBox();
+}
+
+function enterCity(center, name) {
+  mapState.city = { center, name };
+  drawRegionMap();
+  $('#pkmap')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+function leaveCity() { mapState.city = null; drawRegionMap(); }
+
+/* ---- Entfernung & Galileo-Umrechnung ---- */
+function distancePair() {
+  const people = mapPeople();
+  const trav = reunionTraveler();
+  const a = people.find((p) => trav && p.u.id === trav.id) || people[0];
+  const b = people.find((p) => p !== a);
+  if (a && b) return { a: a.u.firstName, b: b.u.firstName, km: haversineKm(a.pos, b.pos) };
+  const r = state.reunion || REUNION_DEFAULT;
+  if (a && r.homeLat != null) return { a: a.u.firstName, b: 'Zuhause', km: haversineKm(a.pos, [r.homeLat, r.homeLng]) };
+  return null;
+}
+function updateDistBox() {
+  const el = $('#dist-box');
+  if (!el) return;
+  const d = distancePair();
+  el.hidden = !d;
+  if (!d) return;
+  el.querySelector('[data-dist-text]').innerHTML = `📏 <b>${esc(d.a)}</b> ↔ <b>${esc(d.b)}</b>: <span class="dist-km">${fmtKm(d.km)}</span>${d.km < 0.05 ? ' – ihr seid zusammen! 💞' : ''}`;
+}
+
+const GALILEO_UNITS = [
+  ['⚽', 'Fußballfelder', 105], ['⚡', 'Pikachus hintereinander', 0.4], ['🐋', 'Wailord-Längen', 14.5], ['🪨', 'Onix-Längen', 8.8],
+  ['🐉', 'Garados-Längen', 6.5], ['😴', 'liegende Relaxos', 2.1], ['🚌', 'Linienbusse', 12], ['🍌', 'Bananen', 0.18],
+  ['👣', 'Schritte', 0.75], ['🗼', 'Eiffeltürme', 330], ['⛰️', 'Zugspitzen übereinander', 2962], ['🏃', 'Marathons', 42195],
+];
+function galileoNum(n) {
+  if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace('.', ',') + ' Mio.';
+  if (n >= 100) return Math.round(n).toLocaleString('de-DE');
+  if (n >= 1) return n.toFixed(1).replace('.', ',').replace(',0', '');
+  return n.toFixed(2).replace('.', ',');
+}
+function openGalileo() {
+  const d = distancePair();
+  if (!d) return;
+  const m = d.km * 1000;
+  const hrs = (kmh) => { const h = d.km / kmh; return h < 1 ? `${Math.max(1, Math.round(h * 60))} Min` : `${galileoNum(h)} Std`; };
+  openModal(`<div class="modal-head"><h2>Galileo-Rechner</h2><button class="icon-btn" data-close aria-label="Schließen">✕</button></div>
+    <p class="galileo-lead">Zwischen <b>${esc(d.a)}</b> und <b>${esc(d.b)}</b> liegen <b>${fmtKm(d.km)}</b>. Das sind ungefähr …</p>
+    <div class="galileo-list">${GALILEO_UNITS.map(([ic, name, len]) => `<div class="gl-row"><span>${ic}</span><b>${galileoNum(m / len)}</b><small>${esc(name)}</small></div>`).join('')}
+      <div class="gl-row"><span>🚶</span><b>${hrs(5)}</b><small>zu Fuß</small></div>
+      <div class="gl-row"><span>🚲</span><b>${hrs(18)}</b><small>mit dem Rad</small></div>
+      <div class="gl-row"><span>🔥</span><b>${hrs(250)}</b><small>auf Glurak fliegend</small></div>
+    </div>
+    <p class="hint">Luftlinie. Alle Angaben ohne Gewähr – aber mit Liebe gerechnet.</p>
+    <div class="modal-actions"><button type="button" class="btn primary" data-close>Wahnsinn!</button></div>`);
+}
+
 
 function geoError(err) {
   const msg = err && err.code === 1
@@ -3909,9 +4163,9 @@ async function sendLocation(pos) {
   const moved = mapState.lastPos ? haversineKm(mapState.lastPos, p) * 1000 : Infinity;
   if (now - mapState.lastSent < 60000 && moved < 150) return; // höchstens einmal pro Minute, außer bei größerer Bewegung
   mapState.lastSent = now; mapState.lastPos = p;
-  // nur auf ca. 1 km genau teilen – die Karte zeigt ohnehin nur den Ort
-  const { error } = await sb.from('user_locations').upsert({ user_id: state.me.id, lat: Math.round(p[0] * 100) / 100, lng: Math.round(p[1] * 100) / 100,
-    accuracy: Math.max(1000, Math.round(pos.coords.accuracy || 0)), updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+  // auf ca. 100 m gerundet – genug für die Stadtansicht, keine Hausnummer
+  const { error } = await sb.from('user_locations').upsert({ user_id: state.me.id, lat: Math.round(p[0] * 1000) / 1000, lng: Math.round(p[1] * 1000) / 1000,
+    accuracy: Math.max(100, Math.round(pos.coords.accuracy || 0)), updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
   if (error) toast(error.message);
 }
 
@@ -3987,7 +4241,7 @@ function privacyNoticeHtml() {
     <li><b>Optionale Benachrichtigungen</b> verwenden den Push-Dienst deines Browsers oder Betriebssystems, etwa von Apple, Google oder Mozilla. Der Dienst erhält die Geräte-Zieladresse und verschlüsselte Nachrichten. Titel und Text können auf deinem Sperrbildschirm erscheinen.</li>
     <li><b>Kalenderexporte</b> geben ausgewählte Inhalte an die von dir gewählte Kalender-App und gegebenenfalls deren Cloudanbieter weiter. Wer deinen persönlichen Abo-Link erhält, kann damit Familientermine abrufen.</li></ul>
     <p>Wenn du Fotos oder Angaben über andere teilst, kläre das vorher mit ihnen. Über die HSV-Funktion fragt der App-Server öffentliche Spielpläne bei OpenLigaDB ab. Beim Anzeigen von Vereinswappen lädt dein Browser Bilder beim jeweiligen Bildanbieter. Dabei erhält dieser deine IP-Adresse. Die HSV-Anzeige kannst du in den Einstellungen ausschalten.</p>
-    <p><b>Karte (falls eingeschaltet):</b> Die Karte wird in der App selbst gemalt – es werden keine Kartendienste abgefragt. Deinen Standort fragt die App nur ab, wenn du es antippst. Teilen ist freiwillig: Dann wird dein letzter Standort, auf etwa 1 km gerundet, für deine Familie gespeichert, solange die Karte offen ist. Ausschalten löscht ihn sofort, ebenso ein Widerruf der Einwilligung.</p>
+    <p><b>Karte (falls eingeschaltet):</b> Die Deutschlandkarte wird in der App selbst gemalt. Gehst du in eine Stadt hinein, lädt dein Browser die Straßendaten für diesen Ausschnitt bei der Overpass-API (OpenStreetMap, betrieben vom FOSSGIS e.V. in Deutschland); dabei werden der Kartenausschnitt und deine IP-Adresse übertragen. Deinen Standort fragt die App nur ab, wenn du es antippst. Teilen ist freiwillig: Dann wird dein letzter Standort, auf etwa 100 m gerundet, für deine Familie gespeichert, solange die Karte offen ist. Ausschalten löscht ihn sofort, ebenso ein Widerruf der Einwilligung.</p>
     <h3>Einwilligung und Speicherung</h3>
     <p>Für die beschriebenen Familienfunktionen bitten wir um deine Einwilligung nach Art. 6 Abs. 1 Buchst. a DSGVO. Wir speichern dazu deine Konto-ID, die Fassung des Hinweises sowie den Zeitpunkt deiner Zustimmung und eines Widerrufs. Ohne Zustimmung bleibt der Familienbereich geschlossen.</p>
     <p>Konto und Inhalte bleiben grundsätzlich bis zur Löschung gespeichert. Für Karten mit Löschdatum gilt die eingestellte Frist. Kopien in Aufgaben oder externen Kalendern können nach der Löschung des Originals fortbestehen. ${esc(privacy.retention || '')}</p>
@@ -8094,7 +8348,9 @@ const CHANGELOG = [
       'Neu: 🗺️ Karte – selbst gemalt im Spiel-Stil mit Meer, Wäldern, Gebirgen, Städten als roten Kästen und Routen',
       'Die Trainer stehen an ihrem Ort, z. B. „Jan · in Kiel“ – kein Stadtplan, nur wo ungefähr jemand ist',
       '📍 Wo bin ich? zeigt dich selbst, 🔍 Näher ran zoomt auf eure Gegend, 🏠 legt das Zuhause der Familie fest',
-      '📡 Standort teilen ist freiwillig und nur auf ca. 1 km genau – ausschalten löscht ihn sofort',
+      '🏙️ In die Stadt gehen: Tippe auf eine Stadt oder einen Trainer – dann siehst du Straßen, Parks, Wasser und Häuschen im Pokémon-Stil',
+      '📏 Die Entfernung zwischen euch steht direkt unter der Karte – und ⚽ rechnet sie in Fußballfelder, Pikachus und Wailords um',
+      '📡 Standort teilen ist freiwillig und auf ca. 100 m gerundet – ausschalten löscht ihn sofort',
       'Die Karte schaltest du unter Einstellungen → Karte ein oder aus',
       { only: 'karte', text: '📟 Pokégear-Wiedersehen: Countdown bis Freitag mit Spruch des Tages – Abfahrt und Ankunft unter ⚙️ einstellbar' },
       { only: 'karte', text: '🏅 Durchgehalten: Wie viele Tage Trennung schon tapfer überstanden sind – mit Orden alle paar Wochen' },

@@ -2856,3 +2856,25 @@ html[data-privacy-pending] #privacy-screen {
 .map-hint { color: #c9ccd6; margin: 8px 2px 0; }
 .tabbar .tm-ico { width: 26px; height: 26px; image-rendering: pixelated; filter: grayscale(1) opacity(.65); }
 .tabbar button.active .tm-ico { filter: none; }
+.rm-trainer.tap { pointer-events: auto; cursor: pointer; }
+.dist-box {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px;
+  padding: 10px 12px; border-radius: 10px; background: #fff; color: #222; border: 3px solid #3a6fbf; box-shadow: inset 0 0 0 3px #a9cdf5;
+  font-weight: 600;
+}
+.dist-km { font-family: 'Familie GB', 'Pokemon DS', monospace; font-size: 1.15rem; color: #c0392b; }
+.galileo-btn { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 2px solid #14161c; background: #f6f6f6; font-size: 1rem; cursor: pointer; box-shadow: 0 2px 0 #14161c; }
+.map-tap { color: #c9ccd6; margin: 6px 2px 0; font-size: .85rem; }
+.city-sign {
+  position: absolute; left: 8px; top: 8px; padding: 4px 10px; border-radius: 6px; pointer-events: none;
+  background: #fff8e0; color: #3a2a10; border: 3px solid #8a5a2b; box-shadow: 0 2px 0 #3b2410; font-weight: 700; font-size: .9rem;
+}
+.city-scale { position: absolute; left: 8px; bottom: 6px; width: 60%; display: flex; align-items: center; gap: 6px; font-size: 10px; font-weight: 700; color: #222; pointer-events: none; }
+.city-scale i { display: block; height: 5px; background: repeating-linear-gradient(90deg, #222 0 50%, #fff 50% 100%); background-size: 50% 100%; border: 1px solid #222; }
+.city-back-inline { margin: 0 20px 20px; }
+.galileo-lead { margin: 4px 0 10px; }
+.galileo-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.gl-row { display: grid; grid-template-columns: 26px 1fr; align-items: center; column-gap: 6px; padding: 8px; border-radius: 10px; background: var(--surface); border: 2px solid var(--border); }
+.gl-row span { grid-row: span 2; font-size: 1.3rem; }
+.gl-row b { font-size: 1.05rem; color: #c0392b; }
+.gl-row small { color: var(--muted); font-size: .75rem; line-height: 1.2; }
