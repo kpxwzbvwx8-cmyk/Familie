@@ -3353,7 +3353,7 @@ function setupMenu() {
 
 const PAUSE_KINDS = { urlaub: ['🏖️', 'Urlaub'], krank: ['🤒', 'Krank'], sonst: ['⏸️', 'Pause'] };
 const pauseKind = (p) => PAUSE_KINDS[p?.kind] || PAUSE_KINDS.urlaub;
-const REUNION_DEFAULT = { traveler: null, leaveDay: 1, leaveTime: '05:00', arriveDay: 5, arriveTime: '16:00', since: '2025-07-01', homeLat: null, homeLng: null };
+const REUNION_DEFAULT = { traveler: null, leaveDay: 1, leaveTime: '05:00', arriveDay: 5, arriveTime: '16:00', since: '2024-06-15', homeLat: null, homeLng: null };
 const WEEKDAY_LONG = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
 // Pauschalen für den Durchhalte-Zähler (Arbeitstage pro Jahr)
 const ENDURE_VACATION = 42.5;
