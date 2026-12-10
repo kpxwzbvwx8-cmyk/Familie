@@ -8644,8 +8644,15 @@ function openDossier(userId) {
  *  blau für Trainer, rosa für Trainerinnen
  * ---------------------------------------------------------------------- */
 
-const APP_VERSION = '2.0.2';
+const APP_VERSION = '2.0.3';
 const CHANGELOG = [
+  {
+    version: '2.0.3', date: '2026-12-11', title: 'Über Land',
+    intro: 'Kleine Korrektur an der Karte.',
+    items: [
+      '🛣️ Die Autobahnen führen jetzt über Land und nicht mehr quer übers Wasser – z. B. Kiel–Flensburg über Neumünster und Schleswig',
+    ],
+  },
   {
     version: '2.0.2', date: '2026-12-11', title: 'Aufgeräumt',
     intro: 'Die Einstellungen sind jetzt sortiert – und die Karte ist übersichtlicher.',
