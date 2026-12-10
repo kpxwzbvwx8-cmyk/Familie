@@ -8726,8 +8726,15 @@ function openDossier(userId) {
  *  blau für Trainer, rosa für Trainerinnen
  * ---------------------------------------------------------------------- */
 
-const APP_VERSION = '2.0.4';
+const APP_VERSION = '2.0.5';
 const CHANGELOG = [
+  {
+    version: '2.0.5', date: '2026-12-11', title: 'Seit Juni 2024',
+    intro: 'Der Durchhalte-Zähler zählt jetzt die ganze Zeit.',
+    items: [
+      { only: 'karte', text: '💪 Durchgehalten zählt jetzt ab Mitte Juni 2024' },
+    ],
+  },
   {
     version: '2.0.4', date: '2026-12-11', title: 'Bessere Stadtkarten',
     intro: 'Die Stadtansicht ist genauer und zuverlässiger geworden.',
