@@ -3531,9 +3531,8 @@ function endureInfo(now = new Date()) {
     const wd = d.getDay();
     if (wd === 0 || wd === 6) continue;
     if (holidaysOn(d).some((h) => h.legal)) continue;
-    if (d <= flatEnd) { flatWork++; continue; } // bis hierhin gilt die Pauschale
-    if (pauseOn(d)) continue;
-    work++;
+    if (pauseOn(d)) continue; // eingetragene Aussetzer zählen immer – zusätzlich zur Pauschale
+    if (d <= flatEnd) flatWork++; else work++;
   }
   // Zeit vor den eingetragenen Urlauben: anteilig pauschal (Urlaub + 2 Wochen krank pro Jahr)
   const flatYears = Math.max(0, daysBetween(since, flatEnd < today ? flatEnd : today) + 1) / 365.25;
@@ -8833,8 +8832,16 @@ function openDossier(userId) {
  *  blau für Trainer, rosa für Trainerinnen
  * ---------------------------------------------------------------------- */
 
-const APP_VERSION = '2.0.6';
+const APP_VERSION = '2.0.7';
 const CHANGELOG = [
+  {
+    version: '2.0.7', date: '2026-12-11', title: 'Aussetzer zählen immer',
+    intro: 'Kleine Korrektur am Durchhalte-Zähler.',
+    items: [
+      { only: 'karte', text: '⏸️ Eingetragene Aussetzer werden jetzt auch für die Zeit vor Dezember abgezogen – zusätzlich zur Pauschale' },
+      { only: 'karte', text: '🤒 Die Krankschreibung vom 14.08. bis 30.10.2026 (Meniskusriss) ist eingetragen' },
+    ],
+  },
   {
     version: '2.0.6', date: '2026-12-11', title: 'Flüssige Karte',
     intro: 'Die Karte lässt sich jetzt viel geschmeidiger bedienen.',
