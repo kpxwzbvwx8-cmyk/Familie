@@ -4584,8 +4584,11 @@ function openGalileo() {
   if (!d) return;
   const m = d.km * 1000;
   const hrs = (kmh) => { const h = d.km / kmh; return h < 1 ? `${Math.max(1, Math.round(h * 60))} Min` : `${galileoNum(h)} Std`; };
-  openModal(`<div class="modal-head"><h2>Galileo-Rechner</h2><button class="icon-btn" data-close aria-label="Schließen">✕</button></div>
-    <p class="galileo-lead">Zwischen <b>${esc(d.a)}</b> und <b>${esc(d.b)}</b> liegen <b>${fmtKm(d.km)}</b>. Das sind ungefähr …</p>
+  openModal(`<div class="modal-head galileo-head">
+      <div class="gal-title"><span class="gal-ico" aria-hidden="true">🧮</span><div><h2>Galileo</h2><small>Der Entfernungs-Rechner</small></div></div>
+      <button class="icon-btn" data-close aria-label="Schließen">✕</button></div>
+    <div class="gal-hero"><span class="gal-name">${esc(d.a)}</span><span class="gal-km">${fmtKm(d.km)}</span><span class="gal-name">${esc(d.b)}</span></div>
+    <p class="galileo-lead">Das sind ungefähr …</p>
     <div class="galileo-list">${GALILEO_UNITS.map(([ic, name, len]) => `<div class="gl-row"><span>${ic}</span><b>${galileoNum(m / len)}</b><small>${esc(name)}</small></div>`).join('')}
       <div class="gl-row"><span>🚶</span><b>${hrs(5)}</b><small>zu Fuß</small></div>
       <div class="gl-row"><span>🚲</span><b>${hrs(18)}</b><small>mit dem Rad</small></div>
@@ -8832,8 +8835,16 @@ function openDossier(userId) {
  *  blau für Trainer, rosa für Trainerinnen
  * ---------------------------------------------------------------------- */
 
-const APP_VERSION = '2.0.7';
+const APP_VERSION = '2.0.8';
 const CHANGELOG = [
+  {
+    version: '2.0.8', date: '2026-12-11', title: 'Alles schön mittig',
+    intro: 'Feinschliff an der Karte.',
+    items: [
+      '🎯 Alle Symbole auf der Karte sitzen jetzt genau mittig in ihren Knöpfen (Zahnrad, Zoom, Deutschland-Karte, Fußball)',
+      '🧮 Der Galileo-Rechner hat eine neue Überschrift – mit der Entfernung groß und gut lesbar ganz oben',
+    ],
+  },
   {
     version: '2.0.7', date: '2026-12-11', title: 'Aussetzer zählen immer',
     intro: 'Kleine Korrektur am Durchhalte-Zähler.',
