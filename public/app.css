@@ -2886,3 +2886,9 @@ html[data-privacy-pending] #privacy-screen {
   width: 34px; height: 34px; border-radius: 8px; border: 2px solid #14161c; background: #fff8e0; color: #3a2a10;
   font: inherit; font-size: 1.15rem; font-weight: 700; line-height: 1; cursor: pointer; box-shadow: 0 2px 0 #14161c;
 }
+.endure-pause { margin-top: 10px; width: 100%; }
+.pause-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
+.pause-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 2px solid var(--border); border-radius: 10px; }
+.pause-row span { display: grid; }
+.pause-row small { color: var(--muted, #777); }
+.pause-row.now { border-color: #f0a020; background: #fff6e0; }

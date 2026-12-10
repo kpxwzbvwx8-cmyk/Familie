@@ -3372,41 +3372,48 @@ const ENDURE_BADGES = [
 // Sprüche: nach verbleibenden Tagen bis zum Wiedersehen. {name} = wer unterwegs ist.
 const REUNION_QUOTES = {
   far: [
-    'Ein wilder Montag erscheint! Du setzt „Durchhalten“ ein. Es ist sehr effektiv!',
     'Neue Woche, neue Route. Am Ende wartet das schönste Pokémon-Center der Welt: zu Hause.',
-    'Tipp von Professor Eich: Vermissen zählt als Training. Du sammelst gerade EP ohne Ende.',
-    'Selbst Relaxo steht irgendwann wieder auf. Und Freitag kommt sowieso.',
-    '{name} ist auf Mission. Deine Aufgabe: Arena-Leiterin der Herzen bleiben.',
+    'Ein wilder Montag erscheint! Du setzt „Durchhalten“ ein. Es ist sehr effektiv!',
+    'Die Woche ist lang, aber Freitag kommt so sicher wie Pikachus Donnerblitz.',
+    '{name} ist auf Mission. Du hältst hier die Stellung – zusammen seid ihr das stärkste Team.',
+    'Vermissen heißt: Da ist jemand, auf den man sich freuen kann. Und Freitag ist schon gebucht.',
+    'Jeder Tag dieser Woche ist ein Schritt auf der Route nach Hause.',
   ],
   3: [
-    'Noch 3 Tage. Ein Pokéball wackelt auch dreimal – und dann: Gefangen!',
-    'Die Woche hat schon ordentlich KP verloren. Du nicht.',
-    'Magikarp-Tag: sieht nach nichts aus, aber daraus wird was Großes.',
-    'Drei Tage? Das ist kürzer als eine Runde Safari-Zone.',
+    'Noch 3 Tage. Die Woche hat schon ordentlich KP verloren – du nicht.',
+    'Drei Tage? Das ist kürzer als eine Runde durch die Safari-Zone.',
+    'Noch dreimal schlafen, dann ist {name} wieder da.',
+    'Die Hälfte der Route ist fast geschafft. Weiterlaufen lohnt sich!',
   ],
   2: [
-    'Bergfest! Ab hier geht es nur noch bergab – wie Radfahren auf dem Radweg.',
-    'Halbzeit! Zeit für einen Trank. Oder Schokolade. Wirkt bei Trainern ähnlich.',
+    'Bergfest! Ab hier geht es nur noch bergab – Richtung Wiedersehen.',
+    'Noch zweimal schlafen. Dann ist die Party wieder vollständig.',
+    'Halbzeit geschafft! Zeit für einen Trank. Oder Schokolade. Wirkt bei Trainern ähnlich.',
     'Noch 2 Tage. Pikachu würde sagen: Pika-pi! (Heißt so viel wie: Du schaffst das.)',
-    'Zwei Mal schlafen plus ein bisschen. Das schafft sogar ein Knofensa.',
   ],
   1: [
-    'Morgen! Aus dem Inneren sind Geräusche zu hören … das Wiedersehen schlüpft bald!',
-    'Noch einmal schlafen. Relaxo wäre stolz auf dich.',
-    'Der Pokégear klingelt schon fast. Nur noch ein Tag!',
-    'Morgen ist {name} wieder in Reichweite. Pokédex schon mal aufladen.',
+    'Morgen ist es wieder soweit! 🎉',
+    'Nur noch einmal schlafen, dann ist {name} wieder zu Hause.',
+    'Morgen um diese Zeit zählt der Timer nicht mehr Tage, sondern nur noch Minuten.',
+    'Der Pokégear klingelt schon fast. Morgen ist {name} wieder da!',
+    'Letzte Nacht allein – morgen ist das Team wieder komplett.',
   ],
   0: [
-    'HEUTE! Ein wilder {name} nähert sich deinem Standort!',
-    'Heute ist der Tag. Alle Statuswerte steigen stark!',
-    'Die Heilmelodie läuft gleich – die Familie wird vollständig geheilt.',
-    'Nur noch ein paar Stunden. Pokéball bereithalten – diesmal zum Umarmen.',
+    'HEUTE ist es soweit! {name} kommt nach Hause!',
+    'Heute! Ein wilder {name} nähert sich deinem Standort!',
+    'Nur noch ein paar Stunden. Arme schon mal aufwärmen – fürs Umarmen.',
+    'Heute ist Wiedersehenstag. Alle Statuswerte steigen stark!',
   ],
   together: [
-    'Party vollständig! Genießt jede Runde.',
+    'Party vollständig! Genießt jede Runde zusammen.',
     'Wieder vereint – das ist sehr effektiv! ❤️',
-    'Pause im Pokémon-Center: KP und Herz werden aufgefüllt.',
     'Kein Timer nötig – {name} ist da. Handy weg, Zeit genießen!',
+    'Pause im Pokémon-Center: Herz und KP werden aufgefüllt.',
+  ],
+  pause: [
+    'Urlaub! Der Timer macht Pause – ihr hoffentlich auch. 🏖️',
+    'Freie Tage zusammen: Das ist der beste Orden von allen.',
+    'Urlaubsmodus an. Keine Abfahrt, kein Countdown – nur Familie.',
   ],
 };
 
@@ -3435,8 +3442,8 @@ async function loadMapData() {
   const r = reunion.error ? null : reunion.data;
   state.reunion = r ? {
     traveler: r.traveler, leaveDay: r.leave_day, leaveTime: r.leave_time.slice(0, 5), arriveDay: r.arrive_day,
-    arriveTime: r.arrive_time.slice(0, 5), since: r.since, homeLat: r.home_lat, homeLng: r.home_lng, saved: true,
-  } : { ...REUNION_DEFAULT };
+    arriveTime: r.arrive_time.slice(0, 5), since: r.since, homeLat: r.home_lat, homeLng: r.home_lng, pauses: Array.isArray(r.pauses) ? r.pauses : [], saved: true,
+  } : { ...REUNION_DEFAULT, pauses: [] };
   state.locations = locs.error ? [] : locs.data;
   state.mapLoaded = true;
 }
@@ -3444,7 +3451,7 @@ async function loadMapData() {
 async function saveReunion(patch) {
   const r = { ...state.reunion, ...patch };
   const row = { traveler: r.traveler, leave_day: r.leaveDay, leave_time: r.leaveTime, arrive_day: r.arriveDay,
-    arrive_time: r.arriveTime, since: r.since, home_lat: r.homeLat, home_lng: r.homeLng, updated_at: new Date().toISOString() };
+    arrive_time: r.arriveTime, since: r.since, home_lat: r.homeLat, home_lng: r.homeLng, pauses: r.pauses || [], updated_at: new Date().toISOString() };
   must(await sb.from('family_reunion').upsert(row, { onConflict: 'family_id' }));
   state.reunion = { ...r, saved: true };
 }
@@ -3463,8 +3470,23 @@ function lastWeekly(now, isoDay, time) {
   return d;
 }
 
+/** Urlaub/Pause, die `day` (Datum) enthält */
+function pauseOn(day) {
+  const k = startOfDay(day).toLocaleDateString('sv-SE');
+  return ((state.reunion || REUNION_DEFAULT).pauses || []).find((p) => p.from <= k && k <= p.to) || null;
+}
+
 function reunionStatus(now = new Date()) {
   const r = state.reunion || REUNION_DEFAULT;
+  const pause = pauseOn(now);
+  if (pause) {
+    // Urlaub: zusammen bis zur ersten Abfahrt nach dem letzten Urlaubstag
+    const end = addDays(parseBirthday(pause.to), 1);
+    const from = parseBirthday(pause.from);
+    const t = lastWeekly(addDays(end, 7), r.leaveDay, r.leaveTime); // liegt immer in (end, end + 7 Tage]
+    const pct = Math.min(100, Math.max(0, ((now - from) / (t - from)) * 100));
+    return { apart: false, pause, from, target: t, ms: Math.max(0, t - now), pct, daysLeft: daysBetween(now, t) };
+  }
   const left = lastWeekly(now, r.leaveDay, r.leaveTime);
   const back = lastWeekly(now, r.arriveDay, r.arriveTime);
   const apart = left > back;
@@ -3477,7 +3499,7 @@ function reunionStatus(now = new Date()) {
 
 function reunionQuote(st, now = new Date()) {
   const name = reunionTraveler()?.firstName || 'Er';
-  const pool = !st.apart ? REUNION_QUOTES.together : REUNION_QUOTES[Math.min(st.daysLeft, 4) >= 4 ? 'far' : st.daysLeft];
+  const pool = st.pause ? REUNION_QUOTES.pause : !st.apart ? REUNION_QUOTES.together : REUNION_QUOTES[Math.min(st.daysLeft, 4) >= 4 ? 'far' : st.daysLeft];
   const seed = Math.floor(startOfDay(now).getTime() / 86400000);
   return pool[seed % pool.length].replaceAll('{name}', name);
 }
@@ -3488,24 +3510,30 @@ function countdownParts(ms) {
 }
 const pad2 = (n) => String(n).padStart(2, '0');
 
-/** Arbeitstage (Mo–Fr ohne gesetzliche Feiertage) seit `since` bis heute, abzüglich anteiliger Urlaubs- und Krankheitstage */
+// Bis zu diesem Tag gibt es keine eingetragenen Urlaube – dafür wird pauschal Urlaub und Krankheit abgezogen
+const ENDURE_FLAT_UNTIL = '2026-12-10';
+
+/** Tage, an denen der Reisende weg ist: Mo–Fr ohne gesetzliche Feiertage und ohne eingetragenen Urlaub */
 function endureInfo(now = new Date()) {
   const since = parseBirthday((state.reunion || REUNION_DEFAULT).since);
+  const flatEnd = parseBirthday(ENDURE_FLAT_UNTIL);
   const today = startOfDay(now);
-  let work = 0;
+  let flatWork = 0, work = 0;
   for (let d = new Date(since); d <= today; d = addDays(d, 1)) {
     const wd = d.getDay();
     if (wd === 0 || wd === 6) continue;
     if (holidaysOn(d).some((h) => h.legal)) continue;
+    if (d <= flatEnd) { flatWork++; continue; } // bis hierhin gilt die Pauschale
+    if (pauseOn(d)) continue;
     work++;
   }
-  const years = Math.max(0, daysBetween(since, today) + 1) / 365.25;
-  const vacation = Math.round(ENDURE_VACATION * years);
-  const sick = Math.round(ENDURE_SICK * years);
-  const days = Math.max(0, work - vacation - sick);
+  // Zeit vor den eingetragenen Urlauben: anteilig pauschal (Urlaub + 2 Wochen krank pro Jahr)
+  const flatYears = Math.max(0, daysBetween(since, flatEnd < today ? flatEnd : today) + 1) / 365.25;
+  const flat = Math.max(0, flatWork - Math.round((ENDURE_VACATION + ENDURE_SICK) * flatYears));
+  const days = flat + work;
   const earned = ENDURE_BADGES.filter((b) => days >= b.days);
   const next = ENDURE_BADGES.find((b) => days < b.days) || null;
-  return { since, work, vacation, sick, days, earned, next };
+  return { days, earned, next, paused: pauseOn(today) };
 }
 
 function badgeSvg(color, on) {
@@ -3532,16 +3560,16 @@ function renderMap(view) {
   const personal = Boolean(state.familyFeatures?.karte);
   view.innerHTML = `<div class="karte">
     ${personal ? `<section class="gear-card reunion ${st.apart ? 'apart' : 'together'}">
-      <div class="gear-head"><span class="gear-dot"></span>POKÉGEAR · ${st.apart ? 'WIEDERSEHEN' : 'ZUSAMMEN'}<button type="button" class="gear-set" id="reunion-set" aria-label="Wiedersehen einstellen">⚙️</button></div>
+      <div class="gear-head"><span class="gear-dot"></span>POKÉGEAR · ${st.pause ? 'URLAUB' : st.apart ? 'WIEDERSEHEN' : 'ZUSAMMEN'}<button type="button" class="gear-set" id="reunion-set" aria-label="Wiedersehen einstellen">⚙️</button></div>
       <div class="gear-screen">
-        <p class="gear-label">${st.apart ? `${esc(name)} ist wieder da in` : `${esc(name)} ist da! Nächste Abfahrt in`}</p>
+        <p class="gear-label">${st.pause ? `Urlaub! 🏖️ Zusammen noch` : st.apart ? `${esc(name)} ist wieder da in` : `${esc(name)} ist da! Nächste Abfahrt in`}</p>
         <div class="countdown" data-countdown>
           <span><b data-cd="d">${cd.d}</b><small>Tage</small></span><i>:</i>
           <span><b data-cd="h">${pad2(cd.h)}</b><small>Std</small></span><i>:</i>
           <span><b data-cd="m">${pad2(cd.m)}</b><small>Min</small></span><i>:</i>
           <span><b data-cd="s">${pad2(cd.s)}</b><small>Sek</small></span>
         </div>
-        <p class="gear-when">${st.apart ? `${WEEKDAY_LONG[r.arriveDay - 1]}, ${esc(r.arriveTime)} Uhr` : `${WEEKDAY_LONG[r.leaveDay - 1]}, ${esc(r.leaveTime)} Uhr`}</p>
+        <p class="gear-when">${st.pause ? `Abfahrt ${esc(formatDate(st.target))}, ${esc(r.leaveTime)} Uhr` : st.apart ? `${WEEKDAY_LONG[r.arriveDay - 1]}, ${esc(r.arriveTime)} Uhr` : `${WEEKDAY_LONG[r.leaveDay - 1]}, ${esc(r.leaveTime)} Uhr`}</p>
         <div class="route-bar" aria-label="Fortschritt der Woche">
           <span class="route-start">${st.apart ? '👋' : '🏠'}</span>
           <span class="route-track"><span class="route-fill" data-route style="width:${st.pct.toFixed(1)}%"></span>
@@ -3556,8 +3584,9 @@ function renderMap(view) {
       <div class="gear-head"><span class="gear-dot"></span>DURCHGEHALTEN<button type="button" class="gear-set" id="endure-info" aria-label="Wie wird gezählt?">?</button></div>
       <div class="endure-body">
         <div class="endure-num"><b>${en.days}</b><span>Tage Trennung<br>tapfer überstanden</span></div>
-        <p class="hint">seit ${esc(formatDate(en.since))} · ${en.next ? `noch ${en.next.days - en.days} Tage bis zum ${esc(en.next.name)}` : 'alle Orden gesammelt! 🏆'}</p>
+        <p class="hint">${en.paused ? `⏸️ Pausiert – Urlaub bis ${esc(formatDate(parseBirthday(en.paused.to)))} · ` : ''}${en.next ? `noch ${en.next.days - en.days} Tage bis zum ${esc(en.next.name)}` : 'alle Orden gesammelt! 🏆'}</p>
         <div class="badge-case">${ENDURE_BADGES.map((b) => `<span class="bc-slot" title="${esc(b.name)} · ${b.days} Tage">${badgeSvg(b.c, en.days >= b.days)}<small>${b.days}</small></span>`).join('')}</div>
+        <button type="button" class="btn small endure-pause" id="endure-pause">🏖️ Urlaub eintragen</button>
       </div>
     </section>` : ''}
 
@@ -3580,7 +3609,8 @@ function renderMap(view) {
   </div>`;
   if (personal) {
     $('#reunion-set', view).onclick = openReunionSettings;
-    $('#endure-info', view).onclick = () => openEndureInfo(en);
+    $('#endure-info', view).onclick = openEndureInfo;
+    $('#endure-pause', view).onclick = openPauses;
     startReunionTick();
   }
   $('#map-view', view).onclick = () => { if (mapState.city) { leaveCity(); return; } mapState.view = mapState.view === 'nah' ? 'land' : 'nah'; mapState.fixedBox = null; drawRegionMap(); };
@@ -3607,19 +3637,62 @@ function startReunionTick() {
   }, 1000);
 }
 
-function openEndureInfo(en) {
+function openEndureInfo() {
   openModal(`<div class="modal-head"><h2>So wird gezählt</h2><button class="icon-btn" data-close aria-label="Schließen">✕</button></div>
     <div class="endure-calc">
-      <p>Gezählt werden die Tage, an denen ${esc(reunionTraveler()?.firstName || 'er')} normalerweise im Dienst und damit weg ist – pauschal gerechnet:</p>
-      <table>
-        <tr><td>Arbeitstage seit ${esc(formatDate(en.since))}<br><small>Mo–Fr ohne gesetzliche Feiertage</small></td><td>${en.work}</td></tr>
-        <tr><td>− Urlaub<br><small>pauschal ${String(ENDURE_VACATION).replace('.', ',')} Tage im Jahr, anteilig</small></td><td>− ${en.vacation}</td></tr>
-        <tr><td>− Krankheit<br><small>pauschal 2 Wochen im Jahr, anteilig</small></td><td>− ${en.sick}</td></tr>
-        <tr class="sum"><td>Tapfer überstanden</td><td>${en.days}</td></tr>
-      </table>
-      <p class="hint">Den Starttag kannst du unter ⚙️ beim Wiedersehen ändern. Alle paar Wochen gibt es einen neuen Orden.</p>
+      <p>Gezählt wird jeder Tag, an dem ${esc(reunionTraveler()?.firstName || 'er')} unter der Woche weg ist: Montag bis Freitag, ohne Feiertage.</p>
+      <p>Im Urlaub macht der Zähler Pause. Trag ihn einfach über „🏖️ Urlaub eintragen“ ein – auch Krankheitstage kannst du dort eintragen.</p>
+      <p class="hint">Alle paar Wochen gibt es einen neuen Orden.</p>
     </div>
     <div class="modal-actions"><button type="button" class="btn primary" data-close>Weiter so!</button></div>`);
+}
+
+function openPauses() {
+  const today = new Date().toLocaleDateString('sv-SE');
+  const list = () => [...(state.reunion.pauses || [])].sort((x, y) => y.from.localeCompare(x.from));
+  const fmt = (p) => p.from === p.to ? formatDate(parseBirthday(p.from)) : `${formatDate(parseBirthday(p.from))} – ${formatDate(parseBirthday(p.to))}`;
+  const rows = () => list().length ? list().map((p) => `<li class="pause-row${p.from <= today && today <= p.to ? ' now' : ''}">
+      <span><b>${esc(fmt(p))}</b>${p.note ? `<small>${esc(p.note)}</small>` : ''}</span>
+      <button type="button" class="icon-btn" data-del="${esc(p.from)}|${esc(p.to)}" aria-label="Löschen">🗑️</button></li>`).join('')
+    : '<li class="hint">Noch kein Urlaub eingetragen.</li>';
+  openModal(`<div class="modal-head"><h2>🏖️ Urlaub</h2><button class="icon-btn" data-close aria-label="Schließen">✕</button></div>
+    <p class="hint">In diesen Tagen macht der Durchhalte-Zähler Pause und der Pokégear zeigt „Urlaub“.</p>
+    <form class="form" id="pause-form">
+      <div class="field-row"><label class="field"><span>Von</span><input type="date" name="from" value="${today}" required></label>
+        <label class="field"><span>Bis</span><input type="date" name="to" value="${today}" required></label></div>
+      <label class="field"><span>Notiz (optional)</span><input name="note" maxlength="40" placeholder="z. B. Sommerurlaub, krank"></label>
+      <p role="status" class="error"></p>
+      <div class="modal-actions"><button type="submit" class="btn primary">Eintragen</button></div>
+    </form>
+    <ul class="pause-list" id="pause-list">${rows()}</ul>`, {
+    onMount(modal) {
+      const form = modal.querySelector('form');
+      const err = form.querySelector('[role=status]');
+      const ul = modal.querySelector('#pause-list');
+      const save = async (pauses) => {
+        await saveReunion({ pauses });
+        ul.innerHTML = rows();
+        if (state.tab === 'karte') render();
+      };
+      form.elements.from.onchange = () => { if (form.elements.to.value < form.elements.from.value) form.elements.to.value = form.elements.from.value; };
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        const f = form.elements;
+        if (f.to.value < f.from.value) { err.textContent = '„Bis“ liegt vor „Von“.'; return; }
+        err.textContent = '';
+        try {
+          await save([...(state.reunion.pauses || []), { from: f.from.value, to: f.to.value, note: f.note.value.trim() }]);
+          f.note.value = '';
+          toast('Urlaub eingetragen 🏖️');
+        } catch (x) { err.textContent = x.message; }
+      };
+      ul.onclick = async (e) => {
+        const btn = e.target.closest('[data-del]'); if (!btn) return;
+        const [from, to] = btn.dataset.del.split('|');
+        try { await save((state.reunion.pauses || []).filter((p) => !(p.from === from && p.to === to))); } catch (x) { toast(x.message); }
+      };
+    },
+  });
 }
 
 function openReunionSettings() {
@@ -3633,7 +3706,6 @@ function openReunionSettings() {
         <label class="field"><span>ungefähr um</span><input type="time" name="leaveTime" value="${esc(r.leaveTime)}" required></label></div>
       <div class="field-row"><label class="field"><span>Wiedersehen</span><select name="arriveDay">${dayOpts(r.arriveDay)}</select></label>
         <label class="field"><span>ungefähr um</span><input type="time" name="arriveTime" value="${esc(r.arriveTime)}" required></label></div>
-      <label class="field"><span>Durchhalte-Zähler zählt ab</span><input type="date" name="since" value="${esc(r.since)}" max="${new Date().toLocaleDateString('sv-SE')}" required></label>
       <p class="hint">Gilt für die ganze Familie – alle sehen denselben Timer.</p>
       <p role="status" class="error"></p>
       <div class="modal-actions"><button type="button" class="btn" data-close>Abbrechen</button><button type="submit" class="btn primary">Speichern</button></div>
@@ -3645,7 +3717,7 @@ function openReunionSettings() {
         const f = form.elements;
         try {
           await saveReunion({ traveler: f.traveler.value, leaveDay: Number(f.leaveDay.value), leaveTime: f.leaveTime.value,
-            arriveDay: Number(f.arriveDay.value), arriveTime: f.arriveTime.value, since: f.since.value });
+            arriveDay: Number(f.arriveDay.value), arriveTime: f.arriveTime.value });
           close(); render(); toast('Wiedersehen gespeichert 📟');
         } catch (err) { form.querySelector('[role=status]').textContent = err.message; }
       };
@@ -8409,8 +8481,20 @@ function openDossier(userId) {
  *  blau für Trainer, rosa für Trainerinnen
  * ---------------------------------------------------------------------- */
 
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.0.1';
 const CHANGELOG = [
+  {
+    version: '2.0.1', date: '2026-12-11', title: 'Mehr Karte',
+    intro: 'Die Karte ist größer geworden – und lässt sich jetzt frei erkunden.',
+    items: [
+      '🏘️ Viel mehr Orte: Neben den Städten sind jetzt auch kleine Ortschaften als Punkte eingezeichnet – beim Reinzoomen tauchen immer mehr auf',
+      '🛣️ Die großen Autobahnen sind als Routen im Spiel-Stil eingezeichnet',
+      '✋ Die Karte lässt sich mit dem Finger verschieben und mit ＋/− zoomen – ⌖ bringt dich zurück zu dir',
+      '🗺️ Die Karte hat im Menü jetzt eine Kachel im grünen Stil',
+      { only: 'karte', text: '💬 Neue Wiedersehens-Sprüche – passend dazu, wie lange es noch dauert („Morgen ist es wieder soweit!“)' },
+      { only: 'karte', text: '🏖️ Urlaub eintragen: Im Urlaub pausiert der Durchhalte-Zähler und der Pokégear zeigt „Urlaub“' },
+    ],
+  },
   {
     version: '2.0.0', date: '2026-12-10', title: 'Die Karte',
     intro: 'Großes Update! Im Menü gibt es jetzt die Karte – eine kleine Regionskarte wie im Spiel, auf der ihr seht, in welchem Ort eure Trainer gerade unterwegs sind.',
