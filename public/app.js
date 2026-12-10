@@ -3568,7 +3568,7 @@ function renderMap(view) {
   const personal = Boolean(state.familyFeatures?.karte);
   view.innerHTML = `<div class="karte">
     ${personal ? `<section class="gear-card reunion ${st.apart ? 'apart' : 'together'}">
-      <div class="gear-head"><span class="gear-dot"></span>POKÉGEAR · ${st.pause ? pauseKind(st.pause)[1].toUpperCase() : st.apart ? 'WIEDERSEHEN' : 'ZUSAMMEN'}<button type="button" class="gear-set" id="reunion-set" aria-label="Wiedersehen einstellen">⚙️</button></div>
+      <div class="gear-head"><span class="gear-dot"></span>WIEDERSEHEN${st.pause ? ` · ${pauseKind(st.pause)[1].toUpperCase()}` : st.apart ? '' : ' · ZUSAMMEN'}<button type="button" class="gear-set" id="reunion-set" aria-label="Wiedersehen einstellen">⚙️</button></div>
       <div class="gear-screen">
         <p class="gear-label">${st.pause ? `${pauseKind(st.pause)[1]} ${pauseKind(st.pause)[0]} Zusammen noch` : st.apart ? `${esc(name)} ist wieder da in` : `${esc(name)} ist da! Nächste Abfahrt in`}</p>
         <div class="countdown" data-countdown>
@@ -3586,16 +3586,7 @@ function renderMap(view) {
         </div>
       </div>
       <div class="ds-textbox"><p>${esc(reunionQuote(st))}</p><span class="tb-arrow" aria-hidden="true">▼</span></div>
-    </section>
-
-    <section class="gear-card endure">
-      <div class="gear-head"><span class="gear-dot"></span>DURCHGEHALTEN<button type="button" class="gear-set" id="endure-info" aria-label="Wie wird gezählt?">?</button></div>
-      <div class="endure-body">
-        <div class="endure-num"><b>${en.days}</b><span>Tage Trennung<br>tapfer überstanden</span></div>
-        <p class="hint">${en.paused ? `⏸️ Pausiert – ${esc(pauseKind(en.paused)[1])} bis ${esc(formatDate(parseBirthday(en.paused.to)))} · ` : ''}${en.next ? `noch ${en.next.days - en.days} Tage bis zum ${esc(en.next.name)}` : 'alle Orden gesammelt! 🏆'}</p>
-        <div class="badge-case">${ENDURE_BADGES.map((b) => `<span class="bc-slot" title="${esc(b.name)} · ${b.days} Tage">${badgeSvg(b.c, en.days >= b.days)}<small>${b.days}</small></span>`).join('')}</div>
-        <button type="button" class="btn small endure-pause" id="endure-pause">⏸️ Aussetzer eintragen</button>
-      </div>
+      <button type="button" class="endure-line" id="endure-info">💪 Schon <b>${en.days}</b> Tage durchgehalten${en.paused ? ` · ⏸️ ${esc(pauseKind(en.paused)[1])}` : ''}</button>
     </section>` : ''}
 
     <section class="gear-card map-card">
@@ -3612,7 +3603,6 @@ function renderMap(view) {
   if (personal) {
     $('#reunion-set', view).onclick = () => openReunionSettings();
     $('#endure-info', view).onclick = openEndureInfo;
-    $('#endure-pause', view).onclick = openPauses;
     startReunionTick();
   }
   $('#map-view', view).onclick = () => { if (mapState.city) leaveCity(); else enterCityAuto(); };
@@ -3681,10 +3671,12 @@ function openEndureInfo() {
   openModal(`<div class="modal-head"><h2>So wird gezählt</h2><button class="icon-btn" data-close aria-label="Schließen">✕</button></div>
     <div class="endure-calc">
       <p>Gezählt wird jeder Tag, an dem ${esc(reunionTraveler()?.firstName || 'er')} unter der Woche weg ist: Montag bis Freitag, ohne Feiertage.</p>
-      <p>Bei Urlaub, Krankheit oder wenn ${esc(reunionTraveler()?.firstName || 'er')} aus einem anderen Grund zu Hause ist, setzt der Zähler aus. Trag das einfach über „⏸️ Aussetzer eintragen“ ein – auch nachträglich.</p>
-      <p class="hint">Alle paar Wochen gibt es einen neuen Orden.</p>
+      <p>Bei Urlaub, Krankheit oder wenn ${esc(reunionTraveler()?.firstName || 'er')} aus einem anderen Grund zu Hause ist, setzt der Zähler aus. Trag das einfach über „⏸️ Aussetzer eintragen“ ein – auch nachträglich. Das findest du auch unter ⚙️ → Aussetzer.</p>
+      <div class="modal-actions" style="justify-content:flex-start"><button type="button" class="btn small" id="ei-pauses">⏸️ Aussetzer eintragen</button></div>
     </div>
-    <div class="modal-actions"><button type="button" class="btn primary" data-close>Weiter so!</button></div>`);
+    <div class="modal-actions"><button type="button" class="btn primary" data-close>Weiter so!</button></div>`, {
+    onMount(modal, close) { modal.querySelector('#ei-pauses').onclick = () => { close(); openPauses(); }; },
+  });
 }
 
 function openPauses() {
@@ -4209,24 +4201,59 @@ function cityBox(aspect) {
   return [clo - w / 2, cla - h / 2, clo + w / 2, cla + h / 2];
 }
 
+/** Teilstücke (z. B. Außenränder eines Sees) zu geschlossenen Ringen zusammensetzen */
+function joinRings(parts) {
+  const same = (a, b) => a.lat === b.lat && a.lon === b.lon;
+  const left = parts.map((p) => p.slice());
+  const rings = [];
+  while (left.length) {
+    let ring = left.shift();
+    let grown = true;
+    while (grown && !same(ring[0], ring[ring.length - 1])) {
+      grown = false;
+      for (let i = 0; i < left.length; i++) {
+        const p = left[i], end = ring[ring.length - 1];
+        if (same(end, p[0])) ring = ring.concat(p.slice(1));
+        else if (same(end, p[p.length - 1])) ring = ring.concat(p.slice(0, -1).reverse());
+        else if (same(ring[0], p[p.length - 1])) ring = p.concat(ring.slice(1));
+        else if (same(ring[0], p[0])) ring = p.slice().reverse().concat(ring.slice(1));
+        else continue;
+        left.splice(i, 1); grown = true; break;
+      }
+    }
+    rings.push(ring);
+  }
+  return rings;
+}
+
 async function fetchCityData(box) {
   const [w, s, e, n] = box.map((v) => Math.round(v * 1000) / 1000);
-  const key = `familie.city:${s},${w},${n},${e}`;
+  const key = `familie.city2:${s},${w},${n},${e}`;
   try { const hit = JSON.parse(localStorage.getItem(key) || 'null'); if (hit && Date.now() - hit.t < 7 * 864e5) return hit.d; } catch { /* egal */ }
   const big = n - s > 0.06; // großer Ausschnitt → nur wichtige Straßen
-  const hw = big ? 'motorway|trunk|primary|secondary|tertiary' : 'motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|pedestrian|service|footway|cycleway|path';
+  // Fuß- und Radwege lassen wir weg: macht die Karte unruhig und die Daten riesig
+  const hw = big ? 'motorway|trunk|primary|secondary|tertiary' : 'motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|pedestrian';
   const bb = `(${s},${w},${n},${e})`;
-  const q = `[out:json][timeout:25];(
+  const q = `[out:json][timeout:25][maxsize:33554432];(
     way["highway"~"^(${hw})$"]${bb};
-    way["natural"~"^(water|wood|coastline|beach)$"]${bb}; relation["natural"="water"]${bb};
+    way["natural"~"^(water|wood|coastline|beach)$"]${bb}; relation["natural"~"^(water|wood)$"]${bb}; relation["landuse"="forest"]${bb};
     way["waterway"~"^(river|canal|stream|riverbank)$"]${bb};
     way["leisure"~"^(park|garden|pitch|playground)$"]${bb};
     way["landuse"~"^(forest|grass|meadow|cemetery|recreation_ground|village_green|residential|commercial|retail|industrial|reservoir)$"]${bb};
     way["railway"="rail"]${bb};
   );out geom qt;`;
-  const res = await fetch(OVERPASS_URL, { method: 'POST', body: new URLSearchParams({ data: q }) });
-  if (!res.ok) throw new Error('Stadtdaten gerade nicht erreichbar');
-  const json = await res.json();
+  let json = null;
+  for (let attempt = 0; attempt < 3 && !json; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, 2500 * attempt)); // Server überlastet → kurz warten
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 35000);
+    try {
+      const res = await fetch(OVERPASS_URL, { method: 'POST', body: new URLSearchParams({ data: q }), signal: ctl.signal });
+      if (res.ok) json = await res.json();
+      else if (![429, 502, 503, 504].includes(res.status)) break;
+    } catch { /* Zeitüberschreitung oder offline → nochmal */ } finally { clearTimeout(timer); }
+  }
+  if (!json) throw new Error('Die Stadtdaten sind gerade nicht erreichbar');
   // kompakt speichern: [Art, [[lat, lon], …]]
   const MAJOR = /^(motorway|trunk|primary|secondary)$/, MID = /^(tertiary|residential|unclassified|living_street)$/;
   const items = [];
@@ -4246,11 +4273,11 @@ async function fetchCityData(box) {
     else if (t.landuse === 'commercial' || t.landuse === 'retail') kind = 'shop';
     else if (t.landuse === 'industrial') kind = 'ind';
     if (!kind) continue;
-    if (el.type === 'relation') (el.members || []).filter((m) => m.role === 'outer').forEach((m) => add(kind, m.geometry));
+    if (el.type === 'relation') joinRings((el.members || []).filter((m) => m.role === 'outer' && m.geometry).map((m) => m.geometry)).forEach((g) => add(kind, g));
     else add(kind, el.geometry);
   }
   try {
-    for (const k of Object.keys(localStorage)) if (k.startsWith('familie.city:')) localStorage.removeItem(k); // nur die letzte Stadt merken
+    for (const k of Object.keys(localStorage)) if (k.startsWith('familie.city')) localStorage.removeItem(k); // nur die letzte Stadt merken
     localStorage.setItem(key, JSON.stringify({ t: Date.now(), d: items }));
   } catch { /* zu groß oder privat */ }
   return items;
@@ -4279,17 +4306,19 @@ async function drawCityMap(wrap) {
   cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d', { willReadFrequently: true });
   const rgb = (c) => `rgb(${c[0]},${c[1]},${c[2]})`;
-  // Grund: Land (Wiese) und Meer aus der Regionskarte
-  ctx.fillStyle = rgb(CITY_PAL.sea); ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = rgb(CITY_PAL.grass);
-  for (const c of regionData.countries) for (const ring of c.r) {
-    ctx.beginPath(); ring.forEach(([lo, la], i) => { const [x, y] = P(la, lo); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath(); ctx.fill();
-  }
+  // Grund: Wiese. Das Meer kommt aus der Küstenlinie von OpenStreetMap (genauer als die Übersichtskarte)
+  ctx.fillStyle = rgb(CITY_PAL.grass); ctx.fillRect(0, 0, W, H);
+  const sea = citySeaMask(items, P, W, H);
   const poly = (g) => { ctx.beginPath(); g.forEach(([la, lo], i) => { const [x, y] = P(la, lo); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); };
   const fill = (kinds, color) => { ctx.fillStyle = rgb(color); for (const [k, g] of items) if (kinds.includes(k)) { poly(g); ctx.closePath(); ctx.fill(); } };
   const line = (kind, color, width) => { ctx.strokeStyle = rgb(color); ctx.lineWidth = width; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; for (const [k, g] of items) if (k === kind) { poly(g); ctx.stroke(); } };
   fill(['res'], CITY_PAL.res); fill(['shop'], CITY_PAL.shop); fill(['ind'], CITY_PAL.ind);
   fill(['park', 'forest'], CITY_PAL.park); fill(['sand'], CITY_PAL.sand);
+  if (sea) {
+    const img0 = ctx.getImageData(0, 0, W, H);
+    for (let i = 0; i < sea.length; i++) if (sea[i]) { img0.data[i * 4] = CITY_PAL.sea[0]; img0.data[i * 4 + 1] = CITY_PAL.sea[1]; img0.data[i * 4 + 2] = CITY_PAL.sea[2]; }
+    ctx.putImageData(img0, 0, 0);
+  }
   fill(['water'], CITY_PAL.sea);
   const px1 = Math.max(1, Math.round(12 / mPerPx));
   line('coast', CITY_PAL.sand, 2);
@@ -4351,6 +4380,59 @@ async function drawCityMap(wrap) {
     <span class="city-scale"><i style="width:${(barM / mPerPx / W) * 100}%"></i>${barM >= 1000 ? barM / 1000 + ' km' : barM + ' m'}</span>
     <span class="rm-credit">© OpenStreetMap-Mitwirkende</span>`);
   updateDistBox();
+}
+
+/** Meer-Pixel: Küstenlinien als Mauer zeichnen, dann jede Fläche einfärben, die rechts der Küste liegt
+ *  (in OSM liegt das Wasser immer rechts der Küstenlinie). Ohne Küste im Ausschnitt → kein Meer. */
+function citySeaMask(items, P, W, H) {
+  const coasts = items.filter(([k]) => k === 'coast').map(([, g]) => g.map(([la, lo]) => P(la, lo)));
+  if (!coasts.length) return null;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d', { willReadFrequently: true });
+  c.fillStyle = '#fff'; c.fillRect(0, 0, W, H);
+  c.strokeStyle = '#000'; c.lineWidth = 2; c.lineJoin = 'round'; c.lineCap = 'round';
+  for (const g of coasts) { c.beginPath(); g.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); }
+  const d = c.getImageData(0, 0, W, H).data;
+  const wall = new Uint8Array(W * H);
+  for (let i = 0; i < wall.length; i++) wall[i] = d[i * 4] < 128 ? 1 : 0;
+  // Flächen zwischen den Küstenlinien nummerieren
+  const comp = new Int32Array(W * H).fill(-1);
+  let n = 0;
+  const stack = [];
+  for (let i = 0; i < wall.length; i++) {
+    if (wall[i] || comp[i] >= 0) continue;
+    comp[i] = n; stack.push(i);
+    while (stack.length) {
+      const j = stack.pop(), x = j % W, y = (j - x) / W;
+      for (const k of [x > 0 ? j - 1 : -1, x < W - 1 ? j + 1 : -1, y > 0 ? j - W : -1, y < H - 1 ? j + W : -1]) {
+        if (k >= 0 && !wall[k] && comp[k] < 0) { comp[k] = n; stack.push(k); }
+      }
+    }
+    n++;
+  }
+  // Abstimmen: Punkte rechts der Küste zählen für Wasser, links für Land
+  const vote = new Float64Array(n);
+  for (const g of coasts) for (let i = 1; i < g.length; i++) {
+    const [ax, ay] = g[i - 1], [bx, by] = g[i];
+    const len = Math.hypot(bx - ax, by - ay); if (len < 0.5) continue;
+    const nx = -(by - ay) / len, ny = (bx - ax) / len; // rechts der Fahrtrichtung (Bildschirm: y nach unten) = Wasserseite
+    for (let t = 0.5; t < len; t += 2) {
+      const mx = ax + ((bx - ax) * t) / len, my = ay + ((by - ay) * t) / len;
+      for (const [side, w] of [[1, 1], [-1, -1]]) { // +1 → rechts = Wasser, −1 → links = Land
+        const x = Math.round(mx + nx * side * 3), y = Math.round(my + ny * side * 3);
+        if (x < 0 || y < 0 || x >= W || y >= H) continue;
+        const k = comp[y * W + x]; if (k >= 0) vote[k] += w;
+      }
+    }
+  }
+  const sea = new Uint8Array(W * H);
+  for (let i = 0; i < sea.length; i++) {
+    if (comp[i] >= 0) sea[i] = vote[comp[i]] > 0 ? 1 : 0;
+    else { // Mauer-Pixel: wie der Nachbar
+      const x = i % W; sea[i] = (x > 0 && comp[i - 1] >= 0 && vote[comp[i - 1]] > 0) ? 1 : 0;
+    }
+  }
+  return sea;
 }
 
 function enterCity(center, name) {
@@ -8644,8 +8726,19 @@ function openDossier(userId) {
  *  blau für Trainer, rosa für Trainerinnen
  * ---------------------------------------------------------------------- */
 
-const APP_VERSION = '2.0.3';
+const APP_VERSION = '2.0.4';
 const CHANGELOG = [
+  {
+    version: '2.0.4', date: '2026-12-11', title: 'Bessere Stadtkarten',
+    intro: 'Die Stadtansicht ist genauer und zuverlässiger geworden.',
+    items: [
+      '🌊 Meer und Küste in der Stadtansicht kommen jetzt direkt aus OpenStreetMap – keine Häuser mehr im Wasser',
+      '🏞️ Große Seen und Wälder werden richtig gefüllt',
+      '⚡ Weniger Daten: ohne Fuß- und Radwege lädt die Stadt schneller und sieht aufgeräumter aus',
+      '🔁 Ist der Kartenserver gerade überlastet, versucht es die App automatisch noch einmal',
+      { only: 'karte', text: '📟 Der Wiedersehens-Countdown ist kompakter – „Schon … Tage durchgehalten“ steht jetzt direkt unter dem Spruch' },
+    ],
+  },
   {
     version: '2.0.3', date: '2026-12-11', title: 'Über Land',
     intro: 'Kleine Korrektur an der Karte.',
