@@ -3583,7 +3583,7 @@ function renderMap(view) {
     $('#endure-info', view).onclick = () => openEndureInfo(en);
     startReunionTick();
   }
-  $('#map-view', view).onclick = () => { if (mapState.city) { leaveCity(); return; } mapState.view = mapState.view === 'nah' ? 'land' : 'nah'; drawRegionMap(); };
+  $('#map-view', view).onclick = () => { if (mapState.city) { leaveCity(); return; } mapState.view = mapState.view === 'nah' ? 'land' : 'nah'; mapState.fixedBox = null; drawRegionMap(); };
   $('#map-city', view).onclick = enterCityAuto;
   $('#galileo', view).onclick = openGalileo;
   $('#map-me', view).onclick = () => locateMe(true);
@@ -3671,6 +3671,26 @@ const RM_TERRAIN = [
   [49.9, 9.4, 0.3, 'forest'], [52.9, 13.4, 0.3, 'forest'], [53.4, 12.7, 0.3, 'forest'], [48.9, 9.5, 0.3, 'forest'],
 ];
 const RM_LAND_BOX = [5.6, 47.2, 15.3, 55.1];
+// Die großen Autobahnen als Ketten von Städten – gezeichnet als eckige Spiel-Routen, nicht maßstabsgetreu
+const RM_AUTOBAHN = [
+  ['A1', 'Lübeck', 'Hamburg', 'Bremen', 'Osnabrück', 'Münster', 'Dortmund', 'Köln', 'Trier', 'Saarbrücken'],
+  ['A2', 'Dortmund', 'Bielefeld', 'Hannover', 'Braunschweig', 'Magdeburg', 'Berlin'],
+  ['A3', 'Duisburg', 'Köln', 'Frankfurt am Main', 'Würzburg', 'Nürnberg', 'Regensburg', 'Passau'],
+  ['A4', 'Aachen', 'Köln', 'Siegen', 'Erfurt', 'Jena', 'Chemnitz', 'Dresden', 'Görlitz'],
+  ['A5', 'Kassel', 'Gießen', 'Frankfurt am Main', 'Heidelberg', 'Karlsruhe', 'Freiburg', 'Basel'],
+  ['A6', 'Saarbrücken', 'Kaiserslautern', 'Mannheim', 'Heilbronn', 'Nürnberg'],
+  ['A7', 'Flensburg', 'Neumünster', 'Hamburg', 'Hannover', 'Göttingen', 'Kassel', 'Fulda', 'Würzburg', 'Ulm', 'Kempten (Allgäu)', 'Füssen'],
+  ['A8', 'Karlsruhe', 'Stuttgart', 'Ulm', 'Augsburg', 'München', 'Rosenheim', 'Salzburg'],
+  ['A9', 'Berlin', 'Leipzig', 'Hof', 'Bayreuth', 'Nürnberg', 'Ingolstadt', 'München'],
+  ['A215', 'Kiel', 'Neumünster'], ['A23', 'Hamburg', 'Heide'], ['A27', 'Bremen', 'Bremerhaven', 'Cuxhaven'],
+  ['A28', 'Emden', 'Oldenburg', 'Bremen'], ['A20', 'Lübeck', 'Wismar', 'Rostock', 'Stralsund'], ['A24', 'Hamburg', 'Schwerin', 'Berlin'],
+  ['A19', 'Rostock', 'Berlin'], ['A13', 'Berlin', 'Cottbus', 'Dresden'], ['A14', 'Magdeburg', 'Halle (Saale)', 'Leipzig', 'Dresden'],
+  ['A38', 'Göttingen', 'Halle (Saale)', 'Leipzig'], ['A44', 'Dortmund', 'Paderborn', 'Kassel'], ['A45', 'Dortmund', 'Siegen', 'Gießen'],
+  ['A61', 'Mönchengladbach', 'Koblenz', 'Mainz', 'Mannheim'], ['A81', 'Würzburg', 'Heilbronn', 'Stuttgart', 'Singen', 'Konstanz'],
+  ['A96', 'Lindau', 'München'], ['A95', 'München', 'Garmisch-Partenkirchen'], ['A11', 'Berlin', 'Stettin'], ['A12', 'Berlin', 'Frankfurt (Oder)'],
+  ['A71', 'Erfurt', 'Suhl', 'Schweinfurt'], ['A39', 'Lüneburg', 'Uelzen', 'Wolfsburg', 'Braunschweig'], ['A40', 'Duisburg', 'Essen', 'Dortmund'],
+  ['A66', 'Wiesbaden', 'Frankfurt am Main', 'Fulda'], ['A93', 'Regensburg', 'Rosenheim'],
+];
 
 let regionData = null;
 async function loadRegion() {
@@ -3712,6 +3732,7 @@ function mapPeople() {
 
 /** Kartenausschnitt: ganz Deutschland oder nah an den Trainern */
 function regionBox(aspect) {
+  if (mapState.fixedBox) return mapState.fixedBox; // selbst verschoben/gezoomt → bleibt so
   const r = state.reunion || REUNION_DEFAULT;
   const pts = mapPeople().map((p) => p.pos);
   if (r.homeLat != null) pts.push([r.homeLat, r.homeLng]);
@@ -3779,10 +3800,11 @@ async function drawRegionMap() {
     if (!isLand(x, y) && !isLand(x + 3, y) && !isLand(x, y + 3) && hash2(x + Math.round(lo0 * 50), y + Math.round(la0 * 50)) < .55) { ctx.fillStyle = rgb(RM_PAL.wave); ctx.fillRect(x, y, 3, 1); }
   }
   // Orte im Ausschnitt
-  const cityMin = near ? 80000 : 200000, townMin = near ? 12000 : 60000;
+  const cityMin = zoomDeg >= 6 ? 150000 : zoomDeg >= 3 ? 60000 : 25000;
+  const townMin = zoomDeg >= 6 ? 30000 : zoomDeg >= 3 ? 10000 : zoomDeg >= 1.5 ? 5000 : 3000;
   const vis = regionData.places.filter(([, la, lo, pop]) => pop >= townMin && la > la0 && la < la1 && lo > lo0 && lo < lo1)
     .map(([name, la, lo, pop]) => { const [x, y] = P(la, lo); return { name, la, lo, pop, x, y, big: pop >= cityMin }; });
-  const nearCity = (x, y, d) => vis.some((c) => Math.abs(c.x - x) < d && Math.abs(c.y - y) < d);
+  const nearCity = (x, y, d) => vis.some((c) => c.big && Math.abs(c.x - x) < d && Math.abs(c.y - y) < d);
   // Wälder & Berge (Sprites wie auf der Spielkarte)
   const terr = (la, lo) => {
     for (const [tla, tlo, rad, kind] of RM_TERRAIN) {
@@ -3800,7 +3822,7 @@ async function drawRegionMap() {
   const step = 6;
   for (let gy = 0; gy < H; gy += step) for (let gx = 0; gx < W; gx += step) {
     const jx = gx + Math.floor(hash2(gx * 7 + 1, gy) * 4), jy = gy + Math.floor(hash2(gx, gy * 5 + 3) * 4);
-    if (!isLand(jx, jy) || !isLand(jx, jy + 4) || !isLand(jx - 3, jy) || !isLand(jx + 3, jy + 4) || nearCity(jx, jy, 6)) continue;
+    if (!isLand(jx, jy) || !isLand(jx, jy + 4) || !isLand(jx - 3, jy) || !isLand(jx + 3, jy + 4) || nearCity(jx, jy, 5)) continue;
     const la = la1 - jy / sy, lo = lo0 + jx / sx / kx;
     const kind = terr(la, lo);
     const r = hash2(Math.round(lo * 40), Math.round(la * 40));
@@ -3809,24 +3831,31 @@ async function drawRegionMap() {
     else if ((kind === 'forest' || kind === 'hill') && r < .8) tree(jx, jy);
     else if (!kind && r < .09) tree(jx, jy);
   }
-  // Routen: jede große Stadt mit ihren zwei nächsten Nachbarn verbinden
-  const bigs = vis.filter((c) => c.big);
-  ctx.strokeStyle = rgb(RM_PAL.route); ctx.lineWidth = 2; ctx.lineCap = 'square';
-  const done = new Set();
-  for (const a of bigs) {
-    bigs.filter((b) => b !== a).map((b) => [b, Math.hypot(a.x - b.x, a.y - b.y)]).sort((p, q) => p[1] - q[1]).slice(0, 2).forEach(([b, d]) => {
-      const key = [a.name, b.name].sort().join('|');
-      if (done.has(key) || d > W * .45) return;
-      done.add(key);
-      // Spielkarten-Routen: erst waagerecht, dann senkrecht
-      ctx.beginPath(); ctx.moveTo(Math.round(a.x), Math.round(a.y)); ctx.lineTo(Math.round(b.x), Math.round(a.y)); ctx.lineTo(Math.round(b.x), Math.round(b.y)); ctx.stroke();
-    });
+  // Autobahnen als eckige Routen wie auf der Spielkarte
+  const byName = new Map();
+  for (const pl of regionData.places) if (!byName.has(pl[0])) byName.set(pl[0], pl);
+  const rw = zoomDeg >= 6 ? 1 : 2;
+  const MAIN_AB = /^A(1|2|3|4|5|6|7|8|9|215|24|20|14|13|11)$/;
+  const seg = (ax, ay, bx, by, flip) => {
+    const o = ctx.lineWidth % 2 ? 0.5 : 0; // ungerade Breiten auf Pixelmitte → scharfe Linien
+    ax += o; ay += o; bx += o; by += o;
+    ctx.beginPath(); ctx.moveTo(ax, ay);
+    if (flip) { ctx.lineTo(ax, by); } else { ctx.lineTo(bx, ay); }
+    ctx.lineTo(bx, by); ctx.stroke();
+  };
+  for (const pass of [[RM_PAL.cityD, rw + 2], [RM_PAL.route, rw]]) {
+    ctx.strokeStyle = rgb(pass[0]); ctx.lineWidth = pass[1]; ctx.lineCap = 'square'; ctx.lineJoin = 'miter';
+    for (const [num, ...chain] of RM_AUTOBAHN) {
+      if (zoomDeg >= 6 && !MAIN_AB.test(num)) continue;
+      const pts = chain.map((n) => byName.get(n)).filter(Boolean).map((pl) => P(pl[1], pl[2]).map(Math.round));
+      for (let i = 1; i < pts.length; i++) seg(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], i % 2 === 0);
+    }
   }
   // Städte (rote Kästen) und Orte (blaue Punkte)
   for (const c of vis) {
     const x = Math.round(c.x), y = Math.round(c.y);
     if (c.big) {
-      const s = c.pop >= 500000 ? 3 : 2;
+      const s = c.pop >= 500000 ? 3 : c.pop >= 100000 ? 2 : 1;
       ctx.fillStyle = rgb(RM_PAL.cityD); ctx.fillRect(x - s - 1, y - s - 1, s * 2 + 3, s * 2 + 3);
       ctx.fillStyle = rgb(RM_PAL.city); ctx.fillRect(x - s, y - s, s * 2 + 1, s * 2 + 1);
       px(x - s, y - s, RM_PAL.white);
@@ -3847,8 +3876,13 @@ async function drawRegionMap() {
   const pct = (la, lo) => { const [x, y] = P(la, lo); return [(x / W) * 100, (y / H) * 100]; };
   const people = mapPeople();
   const r = state.reunion || REUNION_DEFAULT;
-  const labelMin = near ? 80000 : 500000;
-  const labels = vis.filter((c) => c.pop >= labelMin).slice(0, near ? 14 : 9);
+  const labelMin = zoomDeg >= 6 ? 250000 : zoomDeg >= 3 ? 50000 : 10000;
+  const placed = [];
+  const labels = vis.filter((c) => c.pop >= labelMin).filter((c) => {
+    const w = c.name.length * 3.4 + 4, box = [c.x - w / 2, c.y - 12, c.x + w / 2, c.y - 4];
+    if (placed.some((q) => !(box[2] < q[0] || box[0] > q[2] || box[3] < q[1] || box[1] > q[3]))) return false;
+    placed.push(box); return true;
+  }).slice(0, 26);
   let lineSvg = '', dist = '';
   const trav = reunionTraveler();
   const travP = people.find((p) => trav && p.u.id === trav.id) || people[0];
@@ -3859,10 +3893,11 @@ async function drawRegionMap() {
     lineSvg = `<svg class="rm-line" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><line x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}" /></svg>`;
     dist = `${fmtKm(haversineKm(a, b))} ${other ? 'zwischen euch' : 'bis nach Hause'}`;
   }
-  wrap.innerHTML = '';
+  wrap.innerHTML = '<div class="rm-inner"></div><div class="rm-ctrl"><button type="button" data-z="in" aria-label="Näher">＋</button><button type="button" data-z="out" aria-label="Weiter weg">−</button><button type="button" data-z="me" aria-label="Auf uns zentrieren">⌖</button></div>';
+  const inner = wrap.firstChild;
   cv.className = 'rm-canvas';
-  wrap.append(cv);
-  wrap.insertAdjacentHTML('beforeend', `${lineSvg}
+  inner.append(cv);
+  inner.insertAdjacentHTML('beforeend', `${lineSvg}
     ${labels.map((c) => { const [x, y] = pct(c.la, c.lo); return `<span class="rm-label" style="left:${x}%;top:${y}%">${esc(c.name)}</span>`; }).join('')}
     ${r.homeLat != null ? (() => { const [x, y] = pct(r.homeLat, r.homeLng); return `<span class="rm-home" style="left:${x}%;top:${y}%" title="Zuhause">🏠</span>`; })() : ''}
     ${people.map((p) => {
@@ -3875,6 +3910,7 @@ async function drawRegionMap() {
     }).join('')}
     <span class="rm-credit">Natural Earth · GeoNames</span>`);
   cv.onclick = (e) => {
+    if (mapState.dragged) return;
     const rc = cv.getBoundingClientRect();
     const la = la1 - ((e.clientY - rc.top) / rc.height) * (la1 - la0);
     const lo = lo0 + ((e.clientX - rc.left) / rc.width) * (lo1 - lo0);
@@ -3886,9 +3922,43 @@ async function drawRegionMap() {
   };
   wrap.querySelectorAll('[data-enter]').forEach((el) => {
     const go = () => { const pos = el.dataset.enter.split(',').map(Number); enterCity(pos, placeNear(pos)?.name || 'Stadt'); };
-    el.addEventListener('click', go);
+    el.addEventListener('click', () => { if (!mapState.dragged) go(); });
     el.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
   });
+  // Zoom-Knöpfe: ab jetzt bleibt der Ausschnitt, wo du ihn hinschiebst
+  wrap.querySelectorAll('[data-z]').forEach((btn) => btn.addEventListener('click', () => {
+    const z = btn.dataset.z;
+    if (z === 'me') { mapState.fixedBox = null; mapState.view = 'nah'; drawRegionMap(); return; }
+    const f = z === 'in' ? 0.6 : 1 / 0.6;
+    const h = Math.min(14, Math.max(0.6, (la1 - la0) * f));
+    const w = h * (lo1 - lo0) / (la1 - la0);
+    const cla = (la0 + la1) / 2, clo = (lo0 + lo1) / 2;
+    mapState.fixedBox = [clo - w / 2, cla - h / 2, clo + w / 2, cla + h / 2];
+    drawRegionMap();
+  }));
+  // Mit dem Finger verschieben
+  let drag = null;
+  inner.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, id: e.pointerId, moved: false }; mapState.dragged = false; });
+  inner.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < 6) return;
+    if (!drag.moved) { drag.moved = true; try { inner.setPointerCapture(e.pointerId); } catch { /* egal */ } }
+    inner.style.transform = `translate(${dx}px, ${dy}px)`;
+  });
+  const end = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag; drag = null;
+    if (!d.moved) return;
+    mapState.dragged = true;
+    setTimeout(() => { mapState.dragged = false; }, 80);
+    const rc = inner.getBoundingClientRect();
+    const dLo = -((e.clientX - d.x) / rc.width) * (lo1 - lo0), dLa = ((e.clientY - d.y) / rc.height) * (la1 - la0);
+    mapState.fixedBox = [lo0 + dLo, la0 + dLa, lo1 + dLo, la1 + dLa];
+    drawRegionMap();
+  };
+  inner.addEventListener('pointerup', end);
+  inner.addEventListener('pointercancel', end);
   updateDistBox();
 }
 function syncMapButtons() {

@@ -1,4 +1,4 @@
-// Baut public/karte/region.json: Ländergrenzen (Natural Earth, gemeinfrei) + Orte (GeoNames, CC BY 4.0)
+// Baut public/data/region.json: Ländergrenzen (Natural Earth, gemeinfrei) + Orte (GeoNames, CC BY 4.0)
 // Aufruf (einmalig, Ergebnis liegt im Repo): npm i world-atlas@2 topojson-client@3 all-the-cities@3 && node scripts/build-region-map.js public/karte/region.json
 const topo = require('topojson-client');
 const world = require('world-atlas/countries-10m.json');
@@ -45,7 +45,7 @@ const places = cities
     const [x, y] = c.loc.coordinates;
     if (x < BOX[0] || x > BOX[2] || y < BOX[1] || y > BOX[3]) return false;
     if (c.featureCode === 'PPLX') return false; // Stadtteile
-    return c.country === 'DE' ? c.population >= 8000 : c.population >= 150000;
+    return c.country === 'DE' ? c.population >= 3000 : c.population >= 100000;
   })
   .sort((a, b) => b.population - a.population)
   .map((c) => [DE_NAMES[c.name] || c.name, round(c.loc.coordinates[1]), round(c.loc.coordinates[0]), c.population]);

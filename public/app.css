@@ -2878,3 +2878,11 @@ html[data-privacy-pending] #privacy-screen {
 .gl-row span { grid-row: span 2; font-size: 1.3rem; }
 .gl-row b { font-size: 1.05rem; color: #c0392b; }
 .gl-row small { color: var(--muted); font-size: .75rem; line-height: 1.2; }
+.pkmap { touch-action: none; }
+.rm-inner { position: relative; will-change: transform; cursor: grab; }
+.rm-inner:active { cursor: grabbing; }
+.rm-ctrl { position: absolute; right: 6px; top: 6px; display: grid; gap: 4px; z-index: 5; }
+.rm-ctrl button {
+  width: 34px; height: 34px; border-radius: 8px; border: 2px solid #14161c; background: #fff8e0; color: #3a2a10;
+  font: inherit; font-size: 1.15rem; font-weight: 700; line-height: 1; cursor: pointer; box-shadow: 0 2px 0 #14161c;
+}
