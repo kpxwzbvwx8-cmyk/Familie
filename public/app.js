@@ -8838,8 +8838,15 @@ function openDossier(userId) {
  *  blau für Trainer, rosa für Trainerinnen
  * ---------------------------------------------------------------------- */
 
-const APP_VERSION = '2.0.10';
+const APP_VERSION = '2.0.11';
 const CHANGELOG = [
+  {
+    version: '2.0.11', date: '2026-12-14', title: 'Protokoll als PDF',
+    intro: 'Für den nächsten Arzttermin.',
+    items: [
+      { only: 'sih', text: '📄 Das Blutdruck-Tagebuch lässt sich als PDF teilen oder speichern – kurz und übersichtlich: Datum, Uhrzeit, Blutdruck (farbig) und Tätigkeit' },
+    ],
+  },
   {
     version: '2.0.10', date: '2026-12-12', title: 'Situation bei jeder Messung',
     intro: 'Damit sich nachvollziehen lässt, wann der Blutdruck steigt.',
@@ -10198,15 +10205,119 @@ function bpReport(list) {
   lines.push('', 'Hinweis: Selbst gemessene Werte (Oberarm, Heimgerät). Dokumentation, keine Diagnose.');
   return lines.join('\n');
 }
+/* --- PDF für den Arzttermin (bewusst schlank: Uhrzeit, Blutdruck, Tätigkeit) --- */
+let bpPdfLib = null;
+function bpLoadPdf() {
+  if (!bpPdfLib) {
+    bpPdfLib = new Promise((res, rej) => {
+      if (window.jspdf) { res(window.jspdf); return; }
+      const sc = document.createElement('script');
+      sc.src = 'vendor/jspdf.umd.min.js';
+      sc.onload = () => (window.jspdf ? res(window.jspdf) : rej(Error('PDF-Modul fehlt')));
+      sc.onerror = () => { bpPdfLib = null; rej(Error('PDF-Modul konnte nicht geladen werden – bitte Internet prüfen.')); };
+      document.head.append(sc);
+    });
+  }
+  return bpPdfLib;
+}
+// Standard-PDF-Schrift kann nur Latin-1: Anführungszeichen & Striche ersetzen, Emojis entfernen
+const bpPdfTxt = (t) => String(t ?? '').replace(/[–—]/g, '-').replace(/[„“”]/g, '"').replace(/[‚‘’]/g, "'").replace(/…/g, '...')
+  .replace(/[^\x20-\x7e\xa0-\xff]/gu, '').replace(/\s+/g, ' ').trim();
+function bpPdf(jspdf, list) {
+  const doc = new jspdf.jsPDF({ unit: 'mm', format: 'a4' });
+  const M = 15, PW = 210, PH = 297, W = PW - 2 * M;
+  const COL = [[58, 166, 85], [224, 177, 0], [239, 125, 16], [214, 47, 47]];
+  const BG = [[234, 246, 237], [252, 246, 222], [253, 238, 224], [251, 229, 229]];
+  const cols = [{ t: 'Datum', w: 24 }, { t: 'Uhrzeit', w: 16 }, { t: 'Blutdruck', w: 40 }, { t: 'Tätigkeit / Situation', w: W - 80 }];
+  const rows = list.slice().sort((a, b) => (a.at - b.at) || (a.id - b.id));
+  const dstr = (ms) => new Date(ms).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  let y = M;
+  const head = () => {
+    doc.setFillColor(214, 47, 47); doc.rect(0, 0, PW, 3, 'F');
+    doc.setTextColor(20); doc.setFont('helvetica', 'bold'); doc.setFontSize(15);
+    doc.text('Blutdruck-Protokoll - Janina Wunder', M, M + 2);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(100);
+    const span = rows.length ? `${dstr(rows[0].at)} - ${dstr(rows[rows.length - 1].at)}` : 'keine Messungen';
+    doc.text(bpPdfTxt(`Zeitraum ${span} · ${rows.length} Messung${rows.length === 1 ? '' : 'en'} · erstellt am ${dstr(Date.now())}`), M, M + 7.5);
+    y = M + 13;
+    doc.setFillColor(240, 240, 240); doc.rect(M, y, W, 7, 'F');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(60);
+    let x = M; cols.forEach((c) => { doc.text(bpPdfTxt(c.t), x + 2, y + 4.8); x += c.w; });
+    y += 7;
+  };
+  const foot = () => {
+    const n = doc.getNumberOfPages();
+    for (let i = 1; i <= n; i++) {
+      doc.setPage(i);
+      let x = M; const fy = PH - 10;
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5); doc.setTextColor(90);
+      BP_LEVELS.forEach((L, j) => {
+        doc.setFillColor(...COL[j]); doc.rect(x, fy - 2.4, 3, 3, 'F');
+        const t = bpPdfTxt(L.short); doc.text(t, x + 4.2, fy); x += 4.2 + doc.getTextWidth(t) + 5;
+      });
+      doc.text(`Seite ${i}/${n}`, PW - M, fy, { align: 'right' });
+      doc.text('Selbst gemessen (Oberarm, Heimgerät). Farbe = höchster Einzelwert der Messung. Dokumentation, keine Diagnose.', M, fy + 4);
+    }
+  };
+  head();
+  if (!rows.length) {
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(80);
+    doc.text('In diesem Zeitraum wurden keine Messungen eingetragen.', M, y + 8);
+  }
+  let lastDay = null;
+  doc.setLineWidth(0.2);
+  rows.forEach((r) => {
+    const lv = bpLevel(r);
+    const sit = bpPdfTxt([...r.situation.map((k) => bpSitOf(k)[2]), ...(r.note ? [r.note] : [])].join(', ')) || '-';
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
+    const lines = doc.splitTextToSize(sit, cols[3].w - 4);
+    const bp = r.m.map(([a, b]) => `${a}/${b}`).join('  ·  ');
+    const h = Math.max(7, lines.length * 4.2 + 2.8);
+    if (y + h > PH - 18) { doc.addPage(); head(); lastDay = null; }
+    const day = bpDay(r.at).getTime();
+    if (day !== lastDay && lastDay !== null) { doc.setDrawColor(150); doc.line(M, y, M + W, y); }
+    doc.setFillColor(...BG[lv]); doc.rect(M + 40, y, cols[2].w, h, 'F');
+    doc.setFillColor(...COL[lv]); doc.rect(M + 40, y, 1.6, h, 'F');
+    doc.setTextColor(20);
+    if (day !== lastDay) { doc.setFont('helvetica', 'bold'); doc.text(dstr(r.at), M + 2, y + 4.8); }
+    doc.setFont('helvetica', 'normal'); doc.text(bpTime(r.at), M + 26, y + 4.8);
+    doc.setFont('helvetica', 'bold'); doc.text(bpPdfTxt(bp), M + 43.5, y + 4.8);
+    doc.setFont('helvetica', 'normal'); doc.setTextColor(40); doc.text(lines, M + 82, y + 4.8);
+    doc.setDrawColor(225); doc.line(M + 24, y + h, M + W, y + h);
+    lastDay = day; y += h;
+  });
+  foot();
+  return doc.output('blob');
+}
+
 function openBpExport() {
   let days = 0;
   openModal(`<div class="modal-head"><h2>📤 Für den Arzttermin</h2><button class="icon-btn" data-close aria-label="Schließen">✕</button></div>
-    <p class="hint">Zeig die Liste direkt in der Praxis – oder schick sie als Text oder Tabelle (CSV für Excel).</p>
+    <p class="hint">Als PDF für die Praxis – oder als Text bzw. Tabelle (CSV für Excel).</p>
     <div class="bp-range" role="group">${[[7, '7 Tage'], [14, '14 Tage'], [30, '30 Tage'], [0, 'Alles']].map(([d, t]) => `<button type="button" data-xr="${d}" class="${d === days ? 'on' : ''}">${t}</button>`).join('')}</div>
     <pre class="bp-report" id="bp-report"></pre>
-    <div class="modal-actions"><button type="button" class="btn" id="bp-csv">📊 Tabelle (CSV)</button><button type="button" class="btn primary" id="bp-share">📤 Text teilen</button></div>`, {
+    <div class="modal-actions"><button type="button" class="btn" id="bp-csv">📊 CSV</button><button type="button" class="btn" id="bp-share">📤 Text</button><button type="button" class="btn primary" id="bp-pdf">📄 PDF</button></div>
+    <p class="hint">Die PDF enthält nur Datum, Uhrzeit, Blutdruck (farbig nach Einordnung) und Tätigkeit.</p>`, {
     cls: 'bp-modal',
     onMount(modal) {
+      bpLoadPdf().catch(() => {}); // vorab laden, damit „Teilen“ direkt auf den Tipp folgt (iPhone)
+      $('#bp-pdf', modal).onclick = async (e) => {
+        const btn = e.currentTarget; btn.disabled = true;
+        try {
+          const lib = await bpLoadPdf();
+          const name = `Blutdruck-Protokoll-${new Date().toISOString().slice(0, 10)}.pdf`;
+          const file = new File([bpPdf(lib, bpRangeReadings(days))], name, { type: 'application/pdf' });
+          let shared = false;
+          if (navigator.canShare?.({ files: [file] })) {
+            try { await navigator.share({ files: [file], title: 'Blutdruck-Protokoll' }); shared = true; } catch (err) { shared = err?.name === 'AbortError'; }
+          }
+          if (!shared) {
+            const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.target = '_blank'; a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+          }
+        } catch (err) { toast(err.message); }
+        btn.disabled = false;
+      };
       const upd = () => {
         $('#bp-report', modal).textContent = bpReport(bpRangeReadings(days));
         modal.querySelectorAll('[data-xr]').forEach((b) => b.classList.toggle('on', Number(b.dataset.xr) === days));
