@@ -156,46 +156,62 @@ function berlinSlot(hhmm: string, now = new Date()) {
   return Date.UTC(+p.year, +p.month - 1, +p.day, h, m) - offset;
 }
 
-/** Blutdruck-Protokoll: Erinnerung vor jeder geplanten Messung und Nachfrage, wenn eine Messung fehlt. */
+/**
+ * Blutdruck-Protokoll: Erinnerung vor jeder geplanten Messung und Nachfrage, wenn eine Messung fehlt.
+ * Jede Person wird einzeln vermerkt – schlägt die Zustellung fehl, wird es in der nächsten Minute erneut versucht.
+ */
 async function bpReminders() {
   const { data: rows } = await admin.from('bp_settings').select('*').eq('active', true);
   let sent = 0;
   const now = Date.now();
   for (const s of rows ?? []) {
-    const toUsers = s.notify?.length ? s.notify : undefined;
+    let people: string[] = s.notify?.length ? s.notify : [];
+    if (!people.length) {
+      const { data: fam } = await admin.from('consenting_profiles').select('id').eq('family_id', s.family_id);
+      people = (fam ?? []).map((p) => p.id);
+    }
     for (const t of s.times ?? []) {
       if (!/^\d{2}:\d{2}$/.test(t)) continue;
       const slot = berlinSlot(t);
+      const slotIso = new Date(slot).toISOString();
       const lead = (s.lead_min ?? 10) * 60e3;
       const claim = async (kind: string) => {
         const { data } = await admin.from('bp_notices')
-          .upsert({ family_id: s.family_id, slot_at: new Date(slot).toISOString(), kind }, { onConflict: 'family_id,slot_at,kind', ignoreDuplicates: true })
+          .upsert({ family_id: s.family_id, slot_at: slotIso, kind }, { onConflict: 'family_id,slot_at,kind', ignoreDuplicates: true })
           .select();
         return Boolean(data?.length);
       };
-      if (now >= slot - lead && now < slot - lead + 15 * 60e3 && await claim('vorher')) {
+      const unclaim = (kind: string) => admin.from('bp_notices').delete().eq('family_id', s.family_id).eq('slot_at', slotIso).eq('kind', kind);
+      const notifyEach = async (kind: string, payload: Parameters<typeof sendPush>[1]) => {
+        for (const uid of people) {
+          const k = `${kind}:${uid}`;
+          if (!(await claim(k))) continue;
+          const r = await sendPush(s.family_id, payload, { toUsers: [uid], high: true, ttl: 45 * 60 });
+          sent += r.sent;
+          if (!r.sent && r.failed) await unclaim(k); // Dienst nicht erreichbar → nächste Minute nochmal
+        }
+      };
+      if (now >= slot - lead && now < slot - lead + 15 * 60e3) {
         const mins = Math.max(0, Math.round((slot - now) / 60e3));
-        const r = await sendPush(s.family_id, {
+        await notifyEach('vorher', {
           title: `🩺 Blutdruck messen um ${t} Uhr`,
           body: mins ? `In ${mins} Minuten ist die Messung dran – jetzt schon ruhig hinsetzen (5 Minuten Ruhe).` : 'Jetzt ist die Messung dran – nach 5 Minuten Ruhe messen.',
           tag: `bp-${t}`,
           url: '?tab=blutdruck&messen=1',
           urgency: 'dringend',
-        }, { toUsers, high: true });
-        sent += r.sent;
+        });
       }
       if (now >= slot + 30 * 60e3 && now < slot + 45 * 60e3) {
         const { count } = await admin.from('bp_readings').select('id', { count: 'exact', head: true })
           .eq('family_id', s.family_id).gte('measured_at', new Date(slot - 90 * 60e3).toISOString());
-        if (!count && await claim('fehlt')) {
-          const r = await sendPush(s.family_id, {
+        if (!count) {
+          await notifyEach('fehlt', {
             title: `⏰ Messung von ${t} Uhr fehlt noch`,
             body: 'Bitte nachholen und im Blutdruck-Protokoll eintragen.',
             tag: `bp-${t}`,
             url: '?tab=blutdruck&messen=1',
             urgency: 'wichtig',
-          }, { toUsers, high: true });
-          sent += r.sent;
+          });
         }
       }
     }

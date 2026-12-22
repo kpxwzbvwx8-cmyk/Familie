@@ -1097,22 +1097,36 @@ async function enablePush() {
   render();
 }
 
+let pushSyncedAt = 0;
 async function syncPushSubscription() {
   if (!pushSupported || Notification.permission !== 'granted' || !state.me) return false;
   try {
     const reg = await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
-    if (!sub) {
+    const fresh = async () => {
       const { publicKey } = must(await sb.functions.invoke('push', { body: { action: 'key' } }));
-      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) });
+      return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(publicKey) });
+    };
+    if (!sub) sub = await fresh();
+    // true = der Push-Dienst hat diese Anmeldung als abgelaufen gemeldet → neue holen
+    if (must(await sb.rpc('save_push_subscription', { p_subscription: sub.toJSON() })) === true) {
+      await sub.unsubscribe().catch(() => {});
+      sub = await fresh();
+      if (must(await sb.rpc('save_push_subscription', { p_subscription: sub.toJSON() })) === true) throw Error('Anmeldung abgelaufen');
     }
-    must(await sb.rpc('save_push_subscription', { p_subscription: sub.toJSON() }));
+    pushSyncedAt = Date.now();
+    state.pushBroken = false;
     return true;
   } catch (e) {
     console.warn('Push-Anmeldung fehlgeschlagen', e);
+    state.pushBroken = true;
     return false;
   }
 }
+// iPhone-Apps bleiben oft tagelang offen: beim Zurückkehren die Anmeldung gelegentlich auffrischen
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && state.me && Date.now() - pushSyncedAt > 6 * 3600e3) syncPushSubscription();
+});
 
 /* -------------------------------------------------------------------------
  * Austausch
@@ -8954,8 +8968,18 @@ function openDossier(userId) {
  *  blau für Trainer, rosa für Trainerinnen
  * ---------------------------------------------------------------------- */
 
-const APP_VERSION = '2.0.13';
+const APP_VERSION = '2.0.14';
 const CHANGELOG = [
+  {
+    version: '2.0.14', date: '2026-12-22', title: 'Erinnerungen, die ankommen',
+    intro: 'Benachrichtigungen kommen jetzt zuverlässiger an.',
+    items: [
+      { only: 'sih', text: '🔔 Jede Person bekommt ihre Blutdruck-Erinnerung einzeln – klappt die Zustellung nicht, versucht es die App in der nächsten Minute erneut' },
+      '📲 Ist die Anmeldung für Benachrichtigungen am Handy abgelaufen, erneuert die App sie beim Öffnen automatisch',
+      { only: 'sih', text: '🧪 In den Blutdruck-Einstellungen siehst du, wer wie viele Geräte angemeldet hat – mit „Test-Benachrichtigung senden“ prüfst du, ob sie wirklich ankommen' },
+      { only: 'sih', text: '🔕 Bekommt dein Handy keine Erinnerungen, zeigt die Blutdruck-Karte einen Hinweis zum Einschalten' },
+    ],
+  },
   {
     version: '2.0.13', date: '2026-12-22', title: 'Deponitox & leere Tränke',
     intro: 'Feinschliff am Familiengericht – mit eigenem Bilderset.',
@@ -9808,6 +9832,16 @@ function bpBadge(lv, extra = '') {
 }
 
 /* --- Dashboard-Karte --- */
+/** Bekommt dieses Gerät die Blutdruck-Erinnerungen? null = ja/egal, sonst Hinweistext */
+function bpPushProblem() {
+  const st = state.bp?.settings;
+  if (!st || !st.active || !state.me) return null;
+  if (st.notify && st.notify.length && !st.notify.includes(state.me.id)) return null;
+  if (!pushSupported) return isIos ? 'Erinnerungen gehen nur, wenn die App über „Zum Home-Bildschirm“ installiert ist.' : 'Dieses Gerät kann keine Erinnerungen empfangen.';
+  if (Notification.permission === 'denied') return 'Mitteilungen sind für die App ausgeschaltet – in den iPhone-Einstellungen unter Mitteilungen erlauben.';
+  if (Notification.permission !== 'granted' || state.pushBroken) return 'Auf diesem Gerät sind keine Erinnerungen aktiv.';
+  return null;
+}
 function bpCardHtml({ page = false } = {}) {
   if (!bpOn()) return '';
   if (!bpEnsureLoaded(() => { if (state.tab === 'start' || state.tab === 'blutdruck') render(); })) return '';
@@ -9833,6 +9867,7 @@ function bpCardHtml({ page = false } = {}) {
     <div class="bp-head"><span class="bp-ball">${ballSvg('poke', 18)}</span><span class="bp-title">BLUTDRUCK-PROTOKOLL</span><span class="bp-ssw">${esc(bpSswText(now))}</span></div>
     <div class="bp-body">
       ${status}
+      ${bpPushProblem() ? `<button type="button" class="bp-pushwarn" data-bp="push">🔕 ${esc(bpPushProblem())} <b>${pushSupported && Notification.permission !== 'denied' ? 'Jetzt aktivieren ›' : 'Mehr ›'}</b></button>` : ''}
       <div class="bp-slots">${chips}</div>
       ${lastHtml}
       <div class="bp-actions">
@@ -9853,6 +9888,10 @@ function bindBpCard(root) {
   card.querySelector('[data-bp=extra]').onclick = () => openBpMeasure({ slotAt: null, extra: true });
   const more = card.querySelector('[data-bp=open]');
   if (more) more.onclick = () => setTab('blutdruck');
+  const pw = card.querySelector('[data-bp=push]');
+  if (pw) pw.onclick = async () => {
+    if (pushSupported && Notification.permission !== 'denied') { await enablePush(); render(); } else openBpSettings();
+  };
   card.querySelectorAll('[data-bp-slot]').forEach((b) => {
     b.onclick = () => {
       const at = Number(b.dataset.bpSlot);
@@ -10263,7 +10302,12 @@ function openBpSettings() {
       <div class="field"><span>Messzeiten</span><div class="bp-times" id="bps-times">${timesHtml()}</div><button type="button" class="btn small" id="bps-add">＋ Uhrzeit</button></div>
       <label class="field"><span>Erinnerung vorher</span><select id="bps-lead">${[5, 10, 15].map((m) => `<option value="${m}"${st.leadMin === m ? ' selected' : ''}>${m} Minuten vorher</option>`).join('')}</select></label>
       <fieldset class="field bp-fs"><legend>Erinnerungen bekommen</legend>
-        ${members.map((u) => `<label class="bp-check"><input type="checkbox" value="${u.id}" data-notify${!st.notify || st.notify.includes(u.id) ? ' checked' : ''}><span>${esc(u.firstName)}</span></label>`).join('')}</fieldset>
+        ${members.map((u) => `<label class="bp-check"><input type="checkbox" value="${u.id}" data-notify${!st.notify || st.notify.includes(u.id) ? ' checked' : ''}><span>${esc(u.firstName)} <small class="bp-pstat" data-pstat="${u.id}">prüfe Geräte …</small></span></label>`).join('')}
+        <div class="bp-pushtools">
+          ${bpPushProblem() ? `<button type="button" class="btn small" id="bps-enable">🔔 Auf diesem Gerät aktivieren</button>` : '<span class="hint">✅ Dieses Gerät ist angemeldet.</span>'}
+          <button type="button" class="btn small" id="bps-test">📨 Test-Benachrichtigung senden</button>
+        </div>
+        <p class="hint" id="bps-testres">Jedes Handy muss die App vom Home-Bildschirm öffnen und Mitteilungen erlauben. Der Test zeigt, wer wirklich erreicht wird.</p></fieldset>
       <label class="field"><span>Errechneter Geburtstermin</span><input type="date" id="bps-due" value="${esc(st.dueDate)}"></label>
       <label class="field"><span>Telefon Klinik / Kreißsaal</span><input type="tel" id="bps-phone" maxlength="40" value="${esc(st.clinicPhone)}" placeholder="für den Anruf-Knopf"></label>
       <label class="field"><span>Medikamente (Vorschlag beim Messen)</span><input type="text" id="bps-meds" maxlength="500" value="${esc(st.meds)}" placeholder="nur nach ärztlicher Verordnung"></label>
@@ -10271,6 +10315,38 @@ function openBpSettings() {
     </div>
     <div class="modal-actions"><button type="button" class="btn" data-close>Abbrechen</button><button type="button" class="btn primary" id="bps-save">Speichern</button></div>`, {
     onMount(modal, close) {
+      const showStatus = async () => {
+        try {
+          const rows = must(await sb.rpc('bp_push_status'));
+          modal.querySelectorAll('[data-pstat]').forEach((el) => {
+            const r = rows.find((x) => x.user_id === el.dataset.pstat);
+            el.className = `bp-pstat ${r && r.devices && r.consent ? 'ok' : 'bad'}`;
+            el.textContent = !r || !r.consent ? '⚠️ Datenschutz noch nicht bestätigt – App öffnen'
+              : r.devices ? `📲 ${r.devices} ${r.devices === 1 ? 'Gerät' : 'Geräte'} angemeldet` : '⚠️ kein Gerät angemeldet';
+          });
+        } catch { modal.querySelectorAll('[data-pstat]').forEach((el) => { el.textContent = ''; }); }
+      };
+      showStatus();
+      const en = $('#bps-enable', modal);
+      if (en) en.onclick = async () => { await enablePush(); showStatus(); if (!bpPushProblem()) en.replaceWith(Object.assign(document.createElement('span'), { className: 'hint', textContent: '✅ Dieses Gerät ist angemeldet.' })); };
+      $('#bps-test', modal).onclick = async (e) => {
+        const b = e.currentTarget; b.disabled = true;
+        const out = $('#bps-testres', modal);
+        out.textContent = 'Sende …';
+        try {
+          if (pushSupported && Notification.permission === 'granted') await syncPushSubscription();
+          const { results } = must(await sb.functions.invoke('push', { body: { action: 'bpTest' } }));
+          out.innerHTML = Object.entries(results).map(([id, r]) => {
+            const n = nameOf(id);
+            return r.sent ? `✅ ${esc(n)}: an ${r.sent} ${r.sent === 1 ? 'Gerät' : 'Geräte'} geschickt`
+              : r.removed ? `⚠️ ${esc(n)}: Anmeldung war abgelaufen – App einmal öffnen, dann erneut testen`
+                : r.failed ? `⚠️ ${esc(n)}: Zustellung fehlgeschlagen – später erneut testen`
+                  : `⚠️ ${esc(n)}: kein Gerät angemeldet – App vom Home-Bildschirm öffnen und Mitteilungen erlauben`;
+          }).join('<br>') || 'Niemand ausgewählt.';
+          showStatus();
+        } catch (ex) { out.textContent = ex.message; }
+        b.disabled = false;
+      };
       const tbox = $('#bps-times', modal);
       const sync = () => { times = [...tbox.querySelectorAll('[data-ti]')].map((x) => x.value).filter(Boolean); };
       const redraw = () => {

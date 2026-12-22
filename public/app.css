@@ -3260,3 +3260,10 @@ body.on-schande .topbar h1 { font-family: "Familie Serif", Georgia, serif; font-
 .icon-auto { font-style: normal; font-size: 1.9rem; width: 48px; height: 48px; display: grid; place-items: center; }
 .icon-opt input:checked + span { border-color: #2fa865; background: #eefaf2; box-shadow: 0 0 0 3px rgba(63,192,112,.22); }
 .icon-opt input:focus-visible + span { outline: 3px solid #d8ae3a; outline-offset: 2px; }
+/* Blutdruck: Erinnerungen prüfen */
+.bp-pushwarn { display: block; width: 100%; text-align: left; margin: 0 0 8px; padding: 8px 10px; border-radius: 10px; border: 1.5px dashed #d32f2f; background: color-mix(in srgb, #d32f2f 7%, var(--surface)); color: var(--text); font: inherit; font-size: .88rem; cursor: pointer; }
+.bp-pushwarn b { color: #d32f2f; white-space: nowrap; }
+.bp-pstat { display: block; font-size: .8rem; color: var(--muted); }
+.bp-pstat.ok { color: #2e7d32; }
+.bp-pstat.bad { color: #c62828; }
+.bp-pushtools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }

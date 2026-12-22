@@ -1,5 +1,6 @@
 // Web-Push für den Austausch:
 //  key    – öffentlicher VAPID-Schlüssel (und Einrichtung des Minuten-Takts)
+//  bpAlert / bpTest – Blutdruck-Protokoll: Warnung an die Familie bzw. Test der Erinnerungen
 //  notify – neue Aufgabe an alle anderen
 //  done    – Aufgabe erledigen (bei „Löschen, wenn erledigt“) und den Urheber benachrichtigen
 //  respond – auf eine Aufgabe mit Rückmeldung antworten (eine der Optionen), Urheber wird benachrichtigt
@@ -27,6 +28,30 @@ Deno.serve(async (req) => {
 
     if (body.action === 'key') {
       return json({ publicKey: await publicKey() });
+    }
+
+    if (body.action === 'bpTest') {
+      // Blutdruck-Protokoll: Test-Benachrichtigung an alle, die die Erinnerungen bekommen – mit Ergebnis je Person
+      const { data: on } = await db.rpc('family_feature', { p_name: 'sih' });
+      if (!on) return json({ error: 'Nicht freigeschaltet' }, 403);
+      const { data: st } = await db.from('bp_settings').select('notify').maybeSingle();
+      let people: string[] = st?.notify?.length ? st.notify : [];
+      if (!people.length) {
+        const { data: fam } = await admin.from('consenting_profiles').select('id').eq('family_id', me.family_id);
+        people = (fam ?? []).map((p) => p.id);
+      }
+      const results: Record<string, { sent: number; failed: number; removed: number }> = {};
+      for (const uid of people) {
+        const r = await sendPush(me.family_id, {
+          title: '🩺 Test: Blutdruck-Erinnerung',
+          body: `${me.first_name} hat eine Test-Benachrichtigung geschickt – so sehen die Erinnerungen aus.`,
+          tag: 'bp-test',
+          url: '?tab=blutdruck',
+          urgency: 'dringend',
+        }, { toUsers: [uid], high: true, ttl: 10 * 60, contact: origin });
+        results[uid] = r;
+      }
+      return json({ results });
     }
 
     if (body.action === 'bpAlert') {
