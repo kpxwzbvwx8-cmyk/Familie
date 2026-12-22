@@ -29,8 +29,7 @@ const SHELL = [
   'icons/icon.svg', 'icons/icon-192.png', 'img/trainer-m.png', 'img/trainer-w.png', 'img/portrait-m.png', 'img/portrait-w.png', 'img/pokeball.png', 'img/cal-m.png', 'img/cal-w.png', 'img/cal-m-head.png', 'img/cal-w-head.png', 'img/pokeball-wobble.png', 'img/menu/dex.png', 'img/menu/card.png', 'img/menu/ball.png', 'img/menu/save.png', 'img/menu/cal.png', 'img/menu/opt.png', 'img/menu/gear.png', 'img/menu/bike.png', 'img/menu/item.png', 'img/menu/map.png', 'img/townmap.png', 'fonts/pokemon-ds.woff2', 'fonts/pokemon-solid.woff2',
   'img/pikachu/anime.webp', 'img/pikachu/hgss-m.png', 'img/pikachu/hgss-w.png', 'img/pikachu/icon.png', 'img/pikachu/platin-m.png', 'img/pikachu/platin-w.png', 'img/pikachu/sw-m.png', 'img/pikachu/sw-w.png',
   'fonts/familie-gb.woff2', 'fonts/m-plus-rounded-1c.woff2', 'fonts/m-plus-1p.woff2', 'fonts/icognito.woff2',
-  'fonts/fraunces-600.woff2', 'img/court/urteil-kopf.jpg', 'img/court/strafe-kopf.jpg', 'img/court/strafe-fuss.jpg', 'img/court/olive.png', 'img/court/board-oben.jpg', 'img/court/board-unten.jpg',
-  'img/court/flasche.png', 'img/court/flasche-dunkel.png', 'img/court/flaschen.png', 'img/court/flaschen-dunkel.png', 'img/court/muell.png', 'img/court/muell-dunkel.png', 'img/court/chaos.png', 'img/court/chaos-dunkel.png', 'img/court/klo.png', 'img/court/klo-dunkel.png', 'img/court/waesche.png', 'img/court/waesche-dunkel.png',
+  'fonts/fraunces-600.woff2', 'img/court/urteil-kopf.jpg', 'img/court/strafe-kopf.jpg', 'img/court/strafe-fuss.jpg', 'img/court/board-oben.jpg', 'img/court/board-unten.jpg',
 ];
 
 self.addEventListener('install', (e) => {

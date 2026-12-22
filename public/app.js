@@ -7913,15 +7913,6 @@ function judgeHeadHtml(title, sub = '', closable = true) {
   </div>`;
 }
 
-/** Bildchen zum Vergehen – passend zum Titel aus dem Strafkatalog (sonst keins) */
-const COURT_ICONS = [
-  [/mehrere|flaschen/i, 'flaschen'], [/flasche/i, 'flasche'], [/m(ü|ue)ll|abfall/i, 'muell'],
-  [/chaos|unordnung|durcheinander/i, 'chaos'], [/klo|toilette|wc/i, 'klo'], [/w(ä|ae)sche/i, 'waesche'],
-];
-function courtIcon(title, dark = false) {
-  const hit = COURT_ICONS.find(([re]) => re.test(title || ''));
-  return hit ? `<img class="court-ico" src="img/court/${hit[1]}${dark ? '-dunkel' : ''}.png" alt="" aria-hidden="true">` : '';
-}
 const SCALES_SVG = `<svg class="scales" viewBox="0 0 48 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
   <path d="M24 4v32M14 36h20M8 10h32M24 4l-2 6h4z"/><circle cx="24" cy="4" r="1.6" fill="currentColor"/>
   <path d="M8 10 2 24h12L8 10zM40 10l-6 14h12L40 10z"/><path d="M2 24a6 4 0 0 0 12 0M34 24a6 4 0 0 0 12 0"/></svg>`;
@@ -8084,7 +8075,7 @@ function ruleHtml(r) {
   const iApproved = r.approvedBy.includes(state.me.id);
   const mine = r.createdBy === state.me.id;
   return `<li class="rule${pendingRule ? ' proposal' : ''}">
-    <div class="rule-top"><span class="rule-ico">${courtIcon(r.title)}</span><b>${esc(r.title)}</b><span class="rule-value">${strikeWord(r.value)}</span></div>
+    <div class="rule-top"><b>${esc(r.title)}</b><span class="rule-value">${strikeWord(r.value)}</span></div>
     ${r.description ? `<p>${esc(r.description)}</p>` : ''}
     ${cardPhotosHtml('rule', r)}
     ${pendingRule ? `<div class="rule-meta">Eingereicht von ${esc(nameOf(r.createdBy))} · beglaubigt ${r.approvedBy.length}/${state.users.length}
@@ -8495,16 +8486,14 @@ async function openPunishForm() {
      </div>
      <div class="court-divider" aria-hidden="true"><span>✦</span></div>
      <form class="court-form" id="punish-form">
-       <label class="court-defendant">
-         <img src="img/court/olive.png" alt="" aria-hidden="true">
-         <span class="cd-text"><small>Angeklagt</small><b data-def-name>${esc(others[0].firstName)}</b></span>
-         <svg class="cd-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-         <select name="user" aria-label="Angeklagt">${others.map((u) => `<option value="${esc(u.id)}">${esc(u.firstName)}</option>`).join('')}</select>
-       </label>
+       <h3 class="court-h">Angeklagt</h3>
+       <div class="court-defendants" role="radiogroup" aria-label="Angeklagt">${others.map((u, i) => `<label class="court-def" style="${colorVars(u.color)}">
+         <input type="radio" name="user" value="${esc(u.id)}"${i === 0 ? ' checked' : ''}>
+         <span class="cdf-photo">${avatarHtml(u)}</span>
+         <b>${esc(u.firstName)}</b></label>`).join('')}</div>
        <h3 class="court-h">Vergehen</h3>
        ${rules.length ? `<div class="court-rules">${rules.map((r) => `<label class="court-rule">
           <input type="radio" name="rule" value="${esc(r.id)}">
-          <span class="cr-ico">${courtIcon(r.title)}</span>
           <span class="cr-t"><b>${esc(r.title)}</b>${r.description ? `<small>${esc(r.description)}</small>` : ''}</span>
           <em>${fmtNum(r.value)}</em>
           <i class="cr-check" aria-hidden="true"></i></label>`).join('')}</div>`
@@ -8524,8 +8513,6 @@ async function openPunishForm() {
       cls: 'court',
       onMount: (modal, close) => {
         const form = $('#punish-form', modal);
-        const sel = form.elements.user;
-        sel.addEventListener('change', () => { $('[data-def-name]', modal).textContent = sel.selectedOptions[0].textContent; });
         const photos = mountPhotoPicker(form);
         const err = $('#punish-error', modal);
         form.addEventListener('submit', async (e) => {
@@ -8605,7 +8592,7 @@ function openPunishment(s) {
        <div class="doom-divider" aria-hidden="true"><i></i></div>
        <div class="doom-card">
          <div class="doom-label">Verstoß</div>
-         <div class="doom-offense">${courtIcon(s.title, true)}<div><h3>${esc(s.title)}</h3>${s.description ? `<p>${esc(s.description)}</p>` : ''}</div></div>
+         <div class="doom-offense"><div><h3>${esc(s.title)}</h3>${s.description ? `<p>${esc(s.description)}</p>` : ''}</div></div>
          <hr>
          <div class="doom-label">Begründung von ${esc(judge)}</div>
          <p class="doom-reason">${esc(s.reason)}</p>
@@ -8840,8 +8827,16 @@ function openDossier(userId) {
  *  blau für Trainer, rosa für Trainerinnen
  * ---------------------------------------------------------------------- */
 
-const APP_VERSION = '2.0.12';
+const APP_VERSION = '2.0.13';
 const CHANGELOG = [
+  {
+    version: '2.0.13', date: '2026-12-22', title: 'Wieder mit Trainern',
+    intro: 'Feinschliff am Familiengericht.',
+    items: [
+      '🧢 Beim Urteil fällen siehst du wieder die Trainer der Angeklagten – einfach antippen',
+      '🧹 Die Bildchen bei den Vergehen sind weg – Liste und Strafkatalog sind jetzt schlichter',
+    ],
+  },
   {
     version: '2.0.12', date: '2026-12-22', title: 'Das Familiengericht in neuem Gewand',
     intro: 'Board der Schande, Urteil und Strafe sehen jetzt aus wie gemalt.',

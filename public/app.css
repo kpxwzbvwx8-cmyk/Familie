@@ -1181,7 +1181,6 @@ body.nav-tabs .punish-field { bottom: calc(var(--tabbar-h) + env(safe-area-inset
 .doom-card hr { border: 0; border-top: 1px solid #8a6a35; margin: 8px 0 4px; width: 100%; }
 .doom-label { font: 600 .74rem/1.3 "Familie Serif", Georgia, serif; letter-spacing: .24em; text-transform: uppercase; color: #d9b465; }
 .doom-offense { display: flex; align-items: center; gap: 14px; }
-.doom-offense .court-ico { width: 64px; height: 72px; object-fit: contain; flex: none; }
 .doom-offense h3 { margin: 0; font: 600 1.45rem/1.15 "Familie Serif", Georgia, serif; color: #f3e6cc; }
 .doom-offense p { margin: 4px 0 0; color: #e6d8bf; font-size: .98rem; }
 .doom-reason { margin: 0; white-space: pre-wrap; color: #f1e6d2; font-size: 1.02rem; }
@@ -1224,21 +1223,20 @@ body.nav-tabs .punish-field { bottom: calc(var(--tabbar-h) + env(safe-area-inset
 .court-divider { margin: 4px 0 0; padding: 0 16px; width: auto; }
 .court-divider span { position: relative; color: var(--gold); background: #f7f0e1; padding: 0 10px; font-size: 1rem; line-height: 1; }
 .court-form { padding: 14px 16px calc(20px + env(safe-area-inset-bottom)); display: grid; gap: 12px; }
-.court-defendant { position: relative; display: flex; align-items: center; gap: 14px; padding: 10px 16px 10px 12px; border-radius: 18px; background: var(--jade-soft); cursor: pointer; }
-.court-defendant > img { width: 64px; height: 64px; flex: none; }
-.cd-text { display: grid; flex: 1; min-width: 0; }
-.cd-text small { font-size: .9rem; color: #46523f; }
-.cd-text b { font: 600 1.9rem/1.1 "Familie Serif", Georgia, serif; color: var(--jade); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cd-chev { width: 26px; height: 26px; color: var(--jade); flex: none; }
-.court-defendant select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
-.court-defendant:has(select:focus-visible) { outline: 3px solid var(--gold); outline-offset: 2px; }
+.court-defendants { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+.court-def { position: relative; display: grid; justify-items: center; gap: 6px; padding: 10px 10px 12px; border-radius: 16px; border: 2px solid var(--border); background: rgba(255,255,255,.45); cursor: pointer; transition: background .15s, border-color .15s; }
+.court-def input { position: absolute; opacity: 0; pointer-events: none; }
+.cdf-photo { width: 100%; height: 112px; display: grid; place-items: end center; overflow: hidden; border-radius: 10px; background: radial-gradient(circle at 50% 40%, var(--c-light), var(--c) 120%); box-shadow: inset 0 0 10px rgba(0,0,0,.25); }
+.cdf-photo .sprite { height: 96px; width: auto; image-rendering: pixelated; margin-bottom: 4px; }
+.court-def b { font: 600 1.35rem/1.1 "Familie Serif", Georgia, serif; color: var(--jade); }
+.court-def:has(input:checked) { border-color: var(--jade); background: var(--jade-soft); }
+.court-def:has(input:checked)::after { content: "✓"; position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; border-radius: 50%; background: var(--jade); color: #fff; display: grid; place-items: center; font-size: .9rem; }
+.court-def:has(input:focus-visible) { outline: 3px solid var(--gold); outline-offset: 2px; }
 .court-h { margin: 8px 0 0; font: 600 1.75rem/1.1 "Familie Serif", Georgia, serif; color: var(--jade); }
 .court-rules { border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: rgba(255,255,255,.35); }
-.court-rule { position: relative; display: grid; grid-template-columns: 70px 1fr auto 30px; align-items: center; gap: 12px; padding: 8px 14px 8px 8px; min-height: 72px; cursor: pointer; border-top: 1px solid var(--border); transition: background .15s; }
+.court-rule { position: relative; display: grid; grid-template-columns: 1fr auto 30px; align-items: center; gap: 12px; padding: 10px 14px 10px 16px; min-height: 60px; cursor: pointer; border-top: 1px solid var(--border); transition: background .15s; }
 .court-rule:first-child { border-top: 0; }
 .court-rule input { position: absolute; opacity: 0; pointer-events: none; }
-.cr-ico { display: grid; place-items: center; height: 60px; }
-.cr-ico .court-ico { max-width: 66px; max-height: 60px; object-fit: contain; }
 .cr-t { display: grid; gap: 2px; min-width: 0; }
 .cr-t b { font-weight: 500; font-size: 1.08rem; color: #1f2420; }
 .cr-t small { font-size: .82rem; color: var(--muted); }
@@ -3222,12 +3220,9 @@ body.on-schande .topbar h1 { font-family: "Familie Serif", Georgia, serif; font-
 .shame-label::after { content: ""; flex: 1; height: 1px; background: #b48b3e; }
 .shame .rules { gap: 0; }
 .shame .rule { border-bottom: 1px solid #cdbd98; padding: 6px 0; font-family: inherit; }
-.shame .rule-top { display: grid; grid-template-columns: 64px 1fr auto; align-items: center; gap: 12px; }
-.shame .rule-ico { display: grid; place-items: center; height: 54px; }
-.shame .rule-ico img { max-width: 60px; max-height: 54px; object-fit: contain; }
+.shame .rule-top { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; min-height: 40px; }
 .shame .rule-top b { font-weight: 500; font-size: 1.05rem; color: #1f2a22; }
 .shame .rule-value { background: #efdcae; color: #2b2416; padding: 5px 12px; border-radius: 999px; font-size: .92rem; font-weight: 600; }
-.shame .rule p, .shame .rule-meta, .shame .rule-actions, .shame .rule .card-photos { margin-left: 76px; }
 .shame .rule p { margin-top: 0; color: var(--muted); opacity: 1; font-size: .9rem; }
 .shame .rule-meta { color: var(--muted); opacity: 1; }
 .shame .rule.proposal { border: 1.5px dashed #b48b3e; border-radius: 12px; padding: 8px; margin-bottom: 6px; background: rgba(255,255,255,.35); }
