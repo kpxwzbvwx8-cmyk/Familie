@@ -1234,7 +1234,7 @@ body.nav-tabs .punish-field { bottom: calc(var(--tabbar-h) + env(safe-area-inset
 .court-def:has(input:focus-visible) { outline: 3px solid var(--gold); outline-offset: 2px; }
 .court-h { margin: 8px 0 0; font: 600 1.75rem/1.1 "Familie Serif", Georgia, serif; color: var(--jade); }
 .court-rules { border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: rgba(255,255,255,.35); }
-.court-rule { position: relative; display: grid; grid-template-columns: 1fr auto 30px; align-items: center; gap: 12px; padding: 10px 14px 10px 16px; min-height: 60px; cursor: pointer; border-top: 1px solid var(--border); transition: background .15s; }
+.court-rule { position: relative; display: grid; grid-template-columns: auto 1fr auto 30px; align-items: center; gap: 12px; padding: 8px 14px 8px 12px; min-height: 60px; cursor: pointer; border-top: 1px solid var(--border); transition: background .15s; }
 .court-rule:first-child { border-top: 0; }
 .court-rule input { position: absolute; opacity: 0; pointer-events: none; }
 .cr-t { display: grid; gap: 2px; min-width: 0; }
@@ -3220,7 +3220,7 @@ body.on-schande .topbar h1 { font-family: "Familie Serif", Georgia, serif; font-
 .shame-label::after { content: ""; flex: 1; height: 1px; background: #b48b3e; }
 .shame .rules { gap: 0; }
 .shame .rule { border-bottom: 1px solid #cdbd98; padding: 6px 0; font-family: inherit; }
-.shame .rule-top { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; min-height: 40px; }
+.shame .rule-top { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: 12px; min-height: 48px; }
 .shame .rule-top b { font-weight: 500; font-size: 1.05rem; color: #1f2a22; }
 .shame .rule-value { background: #efdcae; color: #2b2416; padding: 5px 12px; border-radius: 999px; font-size: .92rem; font-weight: 600; }
 .shame .rule p { margin-top: 0; color: var(--muted); opacity: 1; font-size: .9rem; }
@@ -3239,3 +3239,24 @@ body.on-schande .topbar h1 { font-family: "Familie Serif", Georgia, serif; font-
 }
 .shame .punish-field .scales { width: 46px; height: 40px; color: #e0b95e; flex: none; }
 .shame .punish-label { font: 600 2.1rem/1 "Familie Serif", Georgia, serif; color: #f6e7cc; -webkit-text-stroke: 0; text-shadow: none; letter-spacing: 0; }
+
+/* Bilderset im Strafkatalog */
+.board-ico { width: 100%; height: 100%; display: block; }
+.cr-ico { width: 46px; height: 46px; display: grid; place-items: center; }
+.cr-ico:empty { width: 0; margin-right: -12px; }
+.shame .rule-ico { width: 52px; height: 48px; padding: 2px; border: 0; background: none; cursor: pointer; border-radius: 10px; display: grid; place-items: center; }
+.shame .rule-ico:active { transform: scale(.94); }
+.rule-ico-add { width: 40px; height: 40px; border-radius: 10px; border: 1.5px dashed #b48b3e; color: #9a6a2e; display: grid; place-items: center; font-size: 1.1rem; }
+.shame .rule p, .shame .rule-meta, .shame .rule-actions { margin-left: 64px; }
+.doom-ico { width: 72px; height: 72px; flex: none; padding: 8px; border-radius: 50%; background: radial-gradient(circle, #f3e6cc, #d8c39a); border: 2px solid #b48b3e; box-shadow: 0 0 18px rgba(217,180,101,.25); }
+.icon-details { border: 1.5px dashed var(--border); border-radius: 12px; padding: 8px 10px; }
+.icon-details summary { cursor: pointer; font-weight: 600; }
+.icon-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; margin-top: 10px; }
+.icon-opt { cursor: pointer; }
+.icon-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.icon-opt > span { display: grid; justify-items: center; gap: 4px; padding: 8px 4px; border-radius: 12px; border: 2px solid var(--border); background: #fff; text-align: center; height: 100%; }
+.icon-opt .board-ico { width: 48px; height: 48px; }
+.icon-opt small { font-size: .74rem; line-height: 1.15; color: var(--muted); }
+.icon-auto { font-style: normal; font-size: 1.9rem; width: 48px; height: 48px; display: grid; place-items: center; }
+.icon-opt input:checked + span { border-color: #2fa865; background: #eefaf2; box-shadow: 0 0 0 3px rgba(63,192,112,.22); }
+.icon-opt input:focus-visible + span { outline: 3px solid #d8ae3a; outline-offset: 2px; }

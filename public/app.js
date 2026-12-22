@@ -7851,6 +7851,7 @@ function mapStrike(r) {
     acknowledgedAt: r.acknowledged_at,
     hasPhotos: Boolean(r.has_photos),
     hasPhoto: Boolean(r.has_photo),
+    ruleId: r.rule_id || null,
     history: Array.isArray(r.history) ? r.history : [],
     createdAt: r.created_at,
   };
@@ -7859,7 +7860,7 @@ function mapRule(r) {
   return {
     hasPhotos: Boolean(r.has_photos),
     id: r.id, title: r.title, description: r.description || '', value: Number(r.value) || 1,
-    createdBy: r.created_by, approvedBy: r.approved_by || [], approvedAt: r.approved_at, createdAt: r.created_at,
+    createdBy: r.created_by, approvedBy: r.approved_by || [], approvedAt: r.approved_at, createdAt: r.created_at, icon: r.icon || null,
   };
 }
 function mapFine(r) {
@@ -7911,6 +7912,128 @@ function judgeHeadHtml(title, sub = '', closable = true) {
     <div class="judge-titles"><span class="judge-sub">${esc(sub || 'Gericht der Familie')}</span><h2>${esc(title)}</h2></div>
     ${closable ? '<button class="icon-btn" data-close aria-label="Schließen">✕</button>' : ''}
   </div>`;
+}
+
+/* ---- Bilderset für den Strafkatalog (selbst gezeichnet, Pokémon-Stil) ---- */
+
+const _O = 'stroke="#2b2b2b" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"';
+function _potion(x, y, s, c) {
+  return `<g transform="translate(${x} ${y}) scale(${s})">
+    <path d="M22 2h6v4h-6" fill="#cfd3dc"/><rect x="10" y="0" width="12" height="7" rx="2" fill="#cfd3dc"/>
+    <rect x="12" y="7" width="8" height="5" fill="#eef0f5"/>
+    <rect x="2" y="12" width="28" height="38" rx="9" fill="#efe8f7"/>
+    <path d="M2 41h28a9 9 0 0 1-9 9H11a9 9 0 0 1-9-9z" fill="${c}"/>
+    <rect x="7" y="22" width="18" height="11" rx="2" fill="#fff"/><path d="M16 24.5v6M13 27.5h6" stroke="${c}"/>
+    <path d="M7 17v3" stroke="#fff" stroke-width="2.5"/></g>`;
+}
+const BOARD_ICONS = {
+  trank: ['Leerer Trank', `${_potion(16, 7, 1, '#9b59d0')}<path d="M54 30c3 4 4 6 4 8a4 4 0 0 1-8 0c0-2 1-4 4-8z" fill="#bfe3ff"/>`],
+  traenke: ['Leere Tränke', `${_potion(0, 26, 0.6, '#9b59d0')}${_potion(41, 26, 0.6, '#e85fa5')}${_potion(19, 14, 0.82, '#f39c34')}`],
+  deponitox: ['Deponitox (Müll)', `<path d="M30 14c-6-4-10-3-12 0 3 2 7 2 12 0zM34 14c6-4 10-3 12 0-3 2-7 2-12 0z" fill="#5d9447"/>
+    <path d="M12 56c-4-14 2-30 14-34h12c12 4 18 20 14 34z" fill="#7bb661"/><path d="M26 22c-2-4 0-8 6-8s8 4 6 8" fill="#7bb661"/>
+    <path d="M44 47l6-2 1 5-6 1z" fill="#c9a26b"/>
+    <ellipse cx="25" cy="38" rx="4.5" ry="5.5" fill="#fff"/><circle cx="26" cy="39" r="2.4" fill="#2b2b2b"/>
+    <ellipse cx="39" cy="38" rx="4.5" ry="5.5" fill="#fff"/><circle cx="38" cy="39" r="2.4" fill="#2b2b2b"/>
+    <path d="M20 31l8 3M44 31l-8 3" fill="none"/><path d="M24 48q8 5 16 0" fill="none"/><path d="M30 49.6v3h4v-3" fill="#fff"/>`],
+  smogon: ['Smogon (Gestank)', `<circle cx="11" cy="20" r="6" fill="#c7b5e0"/><circle cx="55" cy="48" r="5" fill="#c7b5e0"/><circle cx="52" cy="16" r="4" fill="#c7b5e0"/>
+    <circle cx="32" cy="37" r="20" fill="#9c6cc9"/><circle cx="21" cy="27" r="3" fill="#b996dd"/><circle cx="44" cy="49" r="3.5" fill="#b996dd"/>
+    <path d="M24 12q2-3 0-6M32 12q2-3 0-6M40 12q2-3 0-6" fill="none" stroke="#7a9a3a"/>
+    <path d="M23 35q4-3 8 0M35 35q4-3 8 0" fill="none"/><path d="M26 42q6 5 12 0z" fill="#fff"/>`],
+  chaos: ['Chaos-Wirbel', `<path d="M8 12q24-6 48 0q-6 10-16 14q6 6-2 12q4 6-4 10q2 6-4 8q-2-6 0-8q-8-2-6-8q-8-4-2-10q-12-4-14-18z" fill="#c4ccd6"/>
+    <path d="M14 16q18 4 36 0M21 26q12 3 21 0M25 36q8 2 13 0M28 45q4 1 7 0" fill="none"/>
+    <path d="M3 34l6-2 1 6 4 2-1 4-8-3z" fill="#e85b5b"/><rect x="50" y="30" width="7" height="10" rx="1.5" fill="#f2c14e" transform="rotate(20 53 35)"/><path d="M47 52l8-2 1 7-8 1z" fill="#fff"/>`],
+  klo: ['Karpador im Klo', `<ellipse cx="40" cy="18" rx="13" ry="12" fill="#e7ecf1"/><rect x="8" y="12" width="15" height="22" rx="3" fill="#f4f6f8"/>
+    <path d="M12 34h48q0 14-14 18v6H28v-6q-16-4-16-18z" fill="#f4f6f8"/><ellipse cx="36" cy="34" rx="22" ry="5" fill="#9fd3f0"/>
+    <path d="M37 22l2-5 3 4 3-4 1 5" fill="#f5c542"/><path d="M29 34q0-12 11-12t11 12z" fill="#f08a3c"/>
+    <circle cx="37" cy="28" r="2.8" fill="#fff"/><circle cx="37.6" cy="28.4" r="1.2" fill="#2b2b2b"/><circle cx="46" cy="31" r="2" fill="#fff"/>
+    <path d="M18 28q-4-4-2-8M56 26q4-2 4-6" fill="none" stroke="#9fd3f0"/>`],
+  waesche: ['Wäscheberg', `<path d="M11 30q3-13 14-9q6-9 15-2q11-4 13 11z" fill="#fff"/><path d="M28 21q6-7 13-1v10H28z" fill="#e94b4b"/>
+    <path d="M46 26l7 10-4 3-6-6z" fill="#5aa0e6"/><path d="M8 30h48l-5 26H13z" fill="#d9a55b"/>
+    <path d="M10 38h44M12 46h40M22 31l2 25M32 31v25M42 31l-2 25" fill="none" stroke="#9a6a2e" stroke-width="2"/>
+    <rect x="6" y="27" width="52" height="6" rx="3" fill="#c48a3f"/>`],
+  sleimok: ['Sleimok (Sauerei)', `<ellipse cx="32" cy="57" rx="27" ry="4.5" fill="#7d55a3"/>
+    <path d="M8 56q-2-10 6-14q-2-12 10-16q6-12 16-6q12 0 12 12q10 4 6 14q4 4 0 10z" fill="#9b6bc4"/>
+    <path d="M18 57v3M45 57v4" stroke="#7d55a3" stroke-width="4"/>
+    <circle cx="27" cy="34" r="3.8" fill="#fff"/><circle cx="27.5" cy="34.5" r="1.6" fill="#2b2b2b"/><circle cx="40" cy="34" r="3.8" fill="#fff"/><circle cx="39.5" cy="34.5" r="1.6" fill="#2b2b2b"/>
+    <path d="M25 44q8 7 17 0z" fill="#3b2450"/>`],
+  geschirr: ['Dreckiges Geschirr', `<path d="M8 48v4a22 7 0 0 0 44 0v-4M8 42v4a22 7 0 0 0 44 0v-4" fill="#e6eaee"/>
+    <ellipse cx="30" cy="36" rx="22" ry="7" fill="#fff"/><path d="M8 36v4a22 7 0 0 0 44 0v-4" fill="#eef1f4"/>
+    <ellipse cx="30" cy="36" rx="14" ry="4" fill="#eef1f4"/><path d="M22 35q4-3 7 0t7 0" fill="none" stroke="#c0392b" stroke-width="3"/>
+    <path d="M56 8v44M53 8v7M59 8v7M53 15q3 3 6 0" fill="none"/>
+    <path d="M17 26q2-3 0-6M25 24q2-3 0-6M33 26q2-3 0-6" fill="none" stroke="#7a9a3a"/>`],
+  relaxo: ['Relaxo (Faulpelz)', `<path d="M12 24l2-11 9 7zM46 24l-2-11-9 7z" fill="#2f6f79"/><circle cx="29" cy="39" r="22" fill="#2f6f79"/>
+    <path d="M13 41q0-14 16-14t16 14q0 11-16 12t-16-12z" fill="#efe2c4"/>
+    <path d="M19 39h7M32 39h7" fill="none"/><path d="M24 46q5 3 10 0" fill="none"/><path d="M25 46.6l1 2 1-1.4M31 46.6l1 1.4 1-2" fill="#fff" stroke-width="1.5"/>
+    <path d="M46 6h8l-8 9h8M54 21h5l-5 6h5" fill="none" stroke="#4a7fc1"/>`],
+  beere: ['Krümel & Reste', `<path d="M32 15q-10-8-16 0q8 6 16 0zM32 15q8-10 16-4q-6 8-16 4z" fill="#5fae4e"/>
+    <path d="M32 17c-14 0-22 10-22 22s10 19 22 19 22-8 22-19q0-4-2-8a5 5 0 0 1-6-6 5 5 0 0 1-4-6q-4-2-10-2z" fill="#e2483d"/>
+    <circle cx="24" cy="36" r="1.4" fill="#ffd9a8" stroke="none"/><circle cx="32" cy="44" r="1.4" fill="#ffd9a8" stroke="none"/><circle cx="40" cy="38" r="1.4" fill="#ffd9a8" stroke="none"/><circle cx="26" cy="48" r="1.4" fill="#ffd9a8" stroke="none"/>
+    <circle cx="55" cy="22" r="1.8" fill="#e2483d"/><circle cx="59" cy="31" r="1.4" fill="#e2483d"/><path d="M17 38q0-8 6-12" stroke="#fff" fill="none"/>`],
+  schuh: ['Schuhe im Weg', `<path d="M6 46h52v6a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4z" fill="#fff"/>
+    <path d="M8 46q0-14 6-20l12 2q4 8 14 10l14 4q4 2 4 4z" fill="#e94b4b"/>
+    <path d="M23 31l4 3M27 29l4 4M31 31l3 3" fill="none" stroke="#fff" stroke-width="2"/><path d="M30 41q9 4 22 4" stroke="#fff" stroke-width="3" fill="none"/>
+    <path d="M12 60q4 3 9 0M30 61q4 2 8 0" fill="none" stroke="#8b5a2b" stroke-width="2.5"/>`],
+  licht: ['Licht brennt', `<path d="M32 2v5M11 11l4 4M53 11l-4 4M4 28h6M54 28h6" fill="none" stroke="#f5c542"/>
+    <path d="M32 9a16 16 0 0 0-10 28q3 3 3 8h14q0-5 3-8a16 16 0 0 0-10-28z" fill="#fde68a"/>
+    <path d="M34 15l-8 14h6l-3 10 9-15h-6z" fill="#f5b700" stroke-width="1.8"/>
+    <rect x="24" y="45" width="16" height="11" rx="2" fill="#b8bfc9"/><path d="M24 50h16" fill="none"/><path d="M28 56h8v3h-8z" fill="#8a929c"/>`],
+  handy: ['Handy am Tisch', `<rect x="18" y="6" width="28" height="52" rx="5" fill="#3b4a5a"/><rect x="21.5" y="12" width="21" height="38" rx="2" fill="#bfe3ff" stroke-width="1.5"/>
+    <circle cx="32" cy="31" r="7" fill="#fff"/><path d="M25 31a7 7 0 0 1 14 0z" fill="#e3350d"/><path d="M25 31h14" fill="none"/><circle cx="32" cy="31" r="2" fill="#fff"/>
+    <circle cx="46" cy="9" r="7" fill="#e3350d"/><path d="M46 5.5v4M46 12.4v.1" stroke="#fff" stroke-width="2.4"/>`],
+  kaputt: ['Kaputt gemacht', `<g transform="rotate(-18 32 26)"><path d="M8 28a24 24 0 0 1 48 0z" fill="#e3350d"/><path d="M8 28h48" fill="none"/></g>
+    <path d="M8 38h20a5 5 0 0 0 8 0h20a24 24 0 0 1-48 0z" fill="#fff"/>
+    <path d="M14 48l6-3 2 5M43 51l4-5 3 3" fill="none"/>
+    <path d="M52 8l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5zM10 6l1 2.6 2.6 1-2.6 1-1 2.6-1-2.6-2.6-1 2.6-1z" fill="#f5c542" stroke-width="1.5"/>`],
+  pokeball: ['Pokéball', `<circle cx="32" cy="32" r="24" fill="#fff"/><path d="M8 32a24 24 0 0 1 48 0z" fill="#e3350d"/><path d="M8 32h48" fill="none"/>
+    <circle cx="32" cy="32" r="7.5" fill="#fff"/><circle cx="32" cy="32" r="3" fill="#fff"/>`],
+};
+const BOARD_ICON_GUESS = [
+  [/mehrere|flaschen|tr(ä|ae)nke/i, 'traenke'], [/flasche|trank/i, 'trank'], [/m(ü|ue)ll|abfall/i, 'deponitox'],
+  [/chaos|unordnung|durcheinander/i, 'chaos'], [/klo|toilette|wc/i, 'klo'], [/w(ä|ae)sche/i, 'waesche'],
+  [/geschirr|teller|tasse|sp(ü|ue)l/i, 'geschirr'], [/schuh/i, 'schuh'], [/licht|lampe/i, 'licht'], [/handy|telefon|tablet/i, 'handy'],
+  [/stink|gestank|pups|geruch/i, 'smogon'], [/dreck|sauerei|schmutz|kleckern|matsch/i, 'sleimok'],
+  [/faul|schlaf|pennen|rumliegen/i, 'relaxo'], [/essen|kr(ü|ue)mel|snack|reste/i, 'beere'], [/kaputt|zerbrochen/i, 'kaputt'],
+];
+/** Bild eines Grundes: selbst gewählt, sonst passend zum Titel geraten ('none' = bewusst keins) */
+function ruleIconKey(rule, title = rule?.title) {
+  if (rule?.icon === 'none') return null;
+  if (rule?.icon && BOARD_ICONS[rule.icon]) return rule.icon;
+  return (BOARD_ICON_GUESS.find(([re]) => re.test(title || '')) || [])[1] || null;
+}
+function boardIconSvg(key, cls = 'board-ico') {
+  const ico = key && BOARD_ICONS[key];
+  return ico ? `<svg class="${cls}" viewBox="0 0 64 64" aria-hidden="true"><g ${_O}>${ico[1]}</g></svg>` : '';
+}
+function strikeIconKey(s) {
+  return ruleIconKey(state.rules.find((r) => r.id === s.ruleId), s.title);
+}
+function iconChoicesHtml(name, selected) {
+  return `<div class="icon-pick">
+    <label class="icon-opt"><input type="radio" name="${name}" value=""${!selected ? ' checked' : ''}><span><i class="icon-auto">✨</i><small>Automatisch</small></span></label>
+    ${Object.entries(BOARD_ICONS).map(([k, [label]]) => `<label class="icon-opt"><input type="radio" name="${name}" value="${k}"${selected === k ? ' checked' : ''}><span>${boardIconSvg(k)}<small>${esc(label)}</small></span></label>`).join('')}
+    <label class="icon-opt"><input type="radio" name="${name}" value="none"${selected === 'none' ? ' checked' : ''}><span><i class="icon-auto">🚫</i><small>Kein Bild</small></span></label>
+  </div>`;
+}
+function openRuleIconPicker(rule) {
+  openModal(`${judgeHeadHtml('Bild wählen', rule.title)}
+    <form class="form" id="icon-form">
+      ${iconChoicesHtml('icon', rule.icon || '')}
+      <p class="hint">„Automatisch“ sucht ein passendes Bild zum Titel aus.</p>
+      <div class="modal-actions"><button type="button" class="btn" data-close>Abbrechen</button><button type="submit" class="btn judge-btn">Übernehmen</button></div>
+    </form>`, {
+    cls: 'judge',
+    onMount: (modal, close) => {
+      const form = $('#icon-form', modal);
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = form.querySelector('[type=submit]'); btn.disabled = true;
+        try {
+          upsertBy(state.rules, mapRule(must(await sb.rpc('set_rule_icon', { p_rule: rule.id, p_icon: form.elements.icon.value }))));
+          close(); render();
+        } catch (ex) { toast(ex.message); btn.disabled = false; }
+      });
+    },
+  });
 }
 
 const SCALES_SVG = `<svg class="scales" viewBox="0 0 48 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
@@ -8075,7 +8198,7 @@ function ruleHtml(r) {
   const iApproved = r.approvedBy.includes(state.me.id);
   const mine = r.createdBy === state.me.id;
   return `<li class="rule${pendingRule ? ' proposal' : ''}">
-    <div class="rule-top"><b>${esc(r.title)}</b><span class="rule-value">${strikeWord(r.value)}</span></div>
+    <div class="rule-top"><button type="button" class="rule-ico" data-rule-icon="${esc(r.id)}" aria-label="Bild für „${esc(r.title)}“ wählen">${boardIconSvg(ruleIconKey(r)) || '<span class="rule-ico-add">＋</span>'}</button><b>${esc(r.title)}</b><span class="rule-value">${strikeWord(r.value)}</span></div>
     ${r.description ? `<p>${esc(r.description)}</p>` : ''}
     ${cardPhotosHtml('rule', r)}
     ${pendingRule ? `<div class="rule-meta">Eingereicht von ${esc(nameOf(r.createdBy))} · beglaubigt ${r.approvedBy.length}/${state.users.length}
@@ -8141,6 +8264,7 @@ function renderBoard(view) {
   if (all) all.addEventListener('click', () => { view.dataset.logAll = '1'; render(); });
   view.querySelectorAll('[data-goto]').forEach((b) => b.addEventListener('click', () =>
     document.getElementById(b.dataset.goto).scrollIntoView({ behavior: 'smooth' })));
+  view.querySelectorAll('[data-rule-icon]').forEach((b) => b.addEventListener('click', () => { const rule = state.rules.find((x) => x.id === b.dataset.ruleIcon); if (rule) openRuleIconPicker(rule); }));
   view.querySelectorAll('[data-approve]').forEach((b) => b.addEventListener('click', () => ruleAction('approve_rule', b)));
   view.querySelectorAll('[data-reject]').forEach((b) => b.addEventListener('click', () => ruleAction('reject_rule', b)));
   view.querySelectorAll('[data-strike]').forEach((b) => b.addEventListener('click', () => openStrikeDetail(b.dataset.strike)));
@@ -8207,6 +8331,7 @@ function openRuleForm() {
        <label class="field"><span>Beschreibung</span><textarea name="description" maxlength="500" placeholder="Was genau ist der Verstoß?"></textarea></label>
        ${photoPickerHtml()}
        <div class="field"><span>Wertigkeit</span>${valuePickerHtml('value')}</div>
+       <details class="icon-details"><summary>🖼️ Bild für den Katalog (optional)</summary>${iconChoicesHtml('icon', '')}</details>
        <p class="hint">Der Grund ist erst rechtskräftig und in der Schnellauswahl, wenn alle ihn beglaubigt haben.</p>
        <p class="error" id="rule-error"></p>
        <div class="modal-actions">
@@ -8228,7 +8353,8 @@ function openRuleForm() {
               p_photos: await photos.read(),
               p_title: form.elements.title.value, p_description: form.elements.description.value, p_value: Number(form.elements.value.value),
             })));
-            upsertBy(state.rules, r);
+            const icon = form.elements.icon.value;
+            upsertBy(state.rules, icon ? mapRule(must(await sb.rpc('set_rule_icon', { p_rule: r.id, p_icon: icon }))) : r);
             close();
             render();
             if (r.approvedAt) toast('⚖️ Der Grund ist rechtskräftig.');
@@ -8494,6 +8620,7 @@ async function openPunishForm() {
        <h3 class="court-h">Vergehen</h3>
        ${rules.length ? `<div class="court-rules">${rules.map((r) => `<label class="court-rule">
           <input type="radio" name="rule" value="${esc(r.id)}">
+          <span class="cr-ico">${boardIconSvg(ruleIconKey(r))}</span>
           <span class="cr-t"><b>${esc(r.title)}</b>${r.description ? `<small>${esc(r.description)}</small>` : ''}</span>
           <em>${fmtNum(r.value)}</em>
           <i class="cr-check" aria-hidden="true"></i></label>`).join('')}</div>`
@@ -8592,7 +8719,7 @@ function openPunishment(s) {
        <div class="doom-divider" aria-hidden="true"><i></i></div>
        <div class="doom-card">
          <div class="doom-label">Verstoß</div>
-         <div class="doom-offense"><div><h3>${esc(s.title)}</h3>${s.description ? `<p>${esc(s.description)}</p>` : ''}</div></div>
+         <div class="doom-offense">${strikeIconKey(s) ? `<span class="doom-ico">${boardIconSvg(strikeIconKey(s))}</span>` : ''}<div><h3>${esc(s.title)}</h3>${s.description ? `<p>${esc(s.description)}</p>` : ''}</div></div>
          <hr>
          <div class="doom-label">Begründung von ${esc(judge)}</div>
          <p class="doom-reason">${esc(s.reason)}</p>
@@ -8830,11 +8957,12 @@ function openDossier(userId) {
 const APP_VERSION = '2.0.13';
 const CHANGELOG = [
   {
-    version: '2.0.13', date: '2026-12-22', title: 'Wieder mit Trainern',
-    intro: 'Feinschliff am Familiengericht.',
+    version: '2.0.13', date: '2026-12-22', title: 'Deponitox & leere Tränke',
+    intro: 'Feinschliff am Familiengericht – mit eigenem Bilderset.',
     items: [
       '🧢 Beim Urteil fällen siehst du wieder die Trainer der Angeklagten – einfach antippen',
-      '🧹 Die Bildchen bei den Vergehen sind weg – Liste und Strafkatalog sind jetzt schlichter',
+      '🧪 Neues Bilderset für den Strafkatalog: leere Tränke, Deponitox, Karpador im Klo, Relaxo, Sleimok und mehr',
+      '🖼️ Tippe im Strafkatalog auf das Bild eines Grundes, um ein anderes auszuwählen – oder gar keins',
     ],
   },
   {
