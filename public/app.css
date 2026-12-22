@@ -1147,64 +1147,121 @@ body.nav-tabs .punish-field { bottom: calc(var(--tabbar-h) + env(safe-area-inset
 .evidence figcaption { font-size: .85rem; color: var(--muted); }
 
 /* =========================================================================
- * Strafe für den Bestraften – Schattenwelt: schwarz, blutrot, gold
+ * Strafe für den Bestraften – gemalte Schattenwelt: schwarz, blutrot, gold
  * ======================================================================= */
 .bd-hell { background: #050304; }
 .modal.hell {
-  --surface: #1c1519; --bg: #120d10; --text: #f3e8e8; --muted: #c4aab1; --border: #5d2a34;
+  --surface: #2a161b; --bg: #1a1114; --text: #f1e6d2; --muted: #c9b79c; --border: #7a5a32;
   position: relative; padding: 0; overflow-x: hidden; overflow-y: auto; color: var(--text);
-  background:
-    radial-gradient(ellipse at 50% 0%, rgba(140,20,35,.55), transparent 60%),
-    radial-gradient(ellipse at 50% 110%, rgba(90,40,110,.5), transparent 60%),
-    linear-gradient(180deg, #120b10, #07050a);
-  animation: hell-in .5s cubic-bezier(.2,.9,.3,1.3);
+  background: #1e1518 linear-gradient(180deg, #221a1d 0%, #1a1316 60%, #241a20 100%);
+  display: flex; flex-direction: column;
+  animation: hell-in .55s cubic-bezier(.2,.9,.3,1.15);
 }
-@keyframes hell-in { from { transform: scale(1.12); opacity: 0; filter: brightness(3) saturate(0); } }
-.modal.hell .field input, .modal.hell .field textarea { background: #0d090c; color: var(--text); border-color: var(--border); }
-.hell-sky { position: relative; height: 150px; overflow: hidden; margin-top: calc(-1 * env(safe-area-inset-top)); }
-.hell-tendrils { position: absolute; inset: 0; width: 100%; height: 100%; }
-.hell-tendrils .tendril { transform-origin: 0% 100%; transform-box: fill-box; animation: tendril 3.2s ease-in-out infinite alternate; animation-delay: var(--d); }
-@keyframes tendril { from { transform: rotate(var(--r)) translateY(4px); } to { transform: rotate(calc(var(--r) * -1 + 3deg)) translateY(-4px); } }
-.hell-band {
-  height: 26px; position: relative;
-  background: repeating-linear-gradient(90deg, #a9a9b2 0 22px, #141114 22px 32px, #b8323c 32px 40px, #141114 40px 50px);
-  box-shadow: 0 0 18px rgba(184,50,60,.6);
+@keyframes hell-in { from { transform: scale(1.08); opacity: 0; filter: brightness(2.2) saturate(0); } }
+.modal.hell .field input, .modal.hell .field textarea { background: #140d10; color: var(--text); border-color: #6b4c2a; }
+.doom-sky { position: relative; margin-top: calc(-1 * env(safe-area-inset-top)); }
+.doom-sky img { display: block; width: 100%; height: auto; max-height: 46vh; object-fit: cover; object-position: center 40%; }
+.doom-sky::after { content: ""; position: absolute; inset: auto 0 0; height: 45%; background: linear-gradient(transparent, #211a1c); }
+.doom-body { position: relative; padding: 0 18px 8px; margin-top: -18px; display: grid; gap: 14px; justify-items: center; text-align: center; }
+.doom-kicker { margin: 0; color: #d9b465; letter-spacing: .28em; text-transform: uppercase; font: 600 .78rem/1.4 "Familie Serif", Georgia, serif; }
+.doom-title {
+  margin: -6px 0 0; font: 600 clamp(2.9rem, 13vw, 4.2rem)/1 "Familie Serif", Georgia, serif; color: #f3e6cc; letter-spacing: -.01em;
+  text-shadow: 0 2px 0 rgba(0,0,0,.6), 0 0 28px rgba(200,40,40,.25);
 }
-.hell-band::before, .hell-band::after {
-  content: ""; position: absolute; left: 0; right: 0; height: 12px;
-  background: conic-gradient(from 135deg at 50% 100%, #e2b93c 90deg, transparent 0) 0 0/22px 12px repeat-x;
+.doom-value { display: flex; align-items: baseline; gap: 10px; margin-top: -4px; }
+.doom-value b { font: 600 clamp(3.2rem, 15vw, 4.6rem)/1 "Familie Serif", Georgia, serif; color: #d93a32; text-shadow: 0 0 22px rgba(217,58,50,.45); }
+.doom-value span { font: 500 1.6rem/1 "Familie Serif", Georgia, serif; color: #efe2c8; }
+.doom-divider, .court-divider { position: relative; width: 100%; height: 14px; display: grid; place-items: center; }
+.doom-divider::before, .court-divider::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: linear-gradient(90deg, transparent, #b48b3e 12%, #b48b3e 88%, transparent); }
+.doom-divider i { position: relative; width: 10px; height: 10px; background: #c8322d; transform: rotate(45deg); box-shadow: 0 0 0 4px #211a1c; }
+.doom-card {
+  width: 100%; max-width: 480px; text-align: left; padding: 16px 18px; border-radius: 14px; display: grid; gap: 6px;
+  background: linear-gradient(180deg, #2c171c, #24141a); border: 1px solid #b48b3e; box-shadow: 0 10px 30px rgba(0,0,0,.45);
 }
-.hell-band::before { top: -12px; }
-.hell-band::after { bottom: -12px; transform: scaleY(-1); }
-.hell-body { padding: 26px 18px calc(24px + env(safe-area-inset-bottom)); display: grid; gap: 14px; justify-items: center; text-align: center; }
-.hell-kicker { margin: 0; color: #e2b93c; letter-spacing: .08em; text-transform: uppercase; font-size: .95rem; }
-.hell-title {
-  margin: 0; font-family: "Pokemon Solid", sans-serif; font-weight: 400; font-size: 2.6rem; letter-spacing: .05em;
-  color: #d8323e; -webkit-text-stroke: 2px #e2b93c; paint-order: stroke fill;
-  text-shadow: 0 0 18px rgba(216,50,62,.85), 0 4px 0 #000;
-  animation: hell-flicker 2.8s infinite;
-}
-@keyframes hell-flicker { 0%, 100% { opacity: 1; } 47% { opacity: 1; } 48% { opacity: .55; } 49% { opacity: 1; } 76% { opacity: .8; } 77% { opacity: 1; } }
-.hell-value { font-family: "Pokemon Solid", sans-serif; font-size: 3rem; color: #f3e8e8; line-height: 1; text-shadow: 0 0 22px rgba(216,50,62,.9); display: flex; align-items: baseline; gap: 8px; }
-.hell-value span { font-family: var(--app-font); font-size: 1.2rem; color: #c4aab1; text-shadow: none; }
-.hell-card {
-  width: 100%; max-width: 460px; text-align: left; padding: 14px; border-radius: 10px; display: grid; gap: 4px;
-  background: linear-gradient(180deg, rgba(40,22,30,.92), rgba(18,11,15,.95));
-  border: 2px solid #5d2a34; box-shadow: 0 0 0 1px #000, 0 0 24px rgba(184,50,60,.25), inset 0 0 20px rgba(0,0,0,.6);
-}
-.hell-card p { margin: 0 0 6px; }
-.hell-label { font-size: .8rem; letter-spacing: .1em; text-transform: uppercase; color: #e2b93c; margin-top: 6px; }
-.hell-offense { font-size: 1.35rem; color: #ff6b74; }
-.hell-reason { font-style: italic; white-space: pre-wrap; }
-.hell-card .evidence img { border-color: #2a1a20; }
-.hell-note { margin: 0; color: #e2b93c; }
-.hell-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; width: 100%; max-width: 460px; }
-.hell-actions .btn { flex: 1 1 160px; min-height: 48px; }
-.hell-btn { background: linear-gradient(180deg, #d8323e, #8e1520); border: 2px solid #e2b93c; color: #fff4d6; box-shadow: 0 0 16px rgba(216,50,62,.55); font-size: 1.1rem; }
-.hell-ghost { background: #1c1519; border: 2px solid #5d2a34; color: #f3e8e8; }
-.hell-appeal { width: 100%; max-width: 460px; display: grid; gap: 10px; text-align: left; }
+.doom-card hr { border: 0; border-top: 1px solid #8a6a35; margin: 8px 0 4px; width: 100%; }
+.doom-label { font: 600 .74rem/1.3 "Familie Serif", Georgia, serif; letter-spacing: .24em; text-transform: uppercase; color: #d9b465; }
+.doom-offense { display: flex; align-items: center; gap: 14px; }
+.doom-offense .court-ico { width: 64px; height: 72px; object-fit: contain; flex: none; }
+.doom-offense h3 { margin: 0; font: 600 1.45rem/1.15 "Familie Serif", Georgia, serif; color: #f3e6cc; }
+.doom-offense p { margin: 4px 0 0; color: #e6d8bf; font-size: .98rem; }
+.doom-reason { margin: 0; white-space: pre-wrap; color: #f1e6d2; font-size: 1.02rem; }
+.doom-card .evidence img, .doom-card .card-photo img { border-color: #3a2228; }
+.doom-note { margin: 0; color: #d9b465; }
+.doom-actions { display: flex; gap: 12px; width: 100%; max-width: 480px; }
+.doom-actions .btn { flex: 1 1 0; min-width: 0; min-height: 54px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: 600 clamp(.84rem, 3.6vw, 1.05rem)/1.2 "Familie Serif", Georgia, serif; padding: 8px; white-space: nowrap; }
+.doom-btn { background: linear-gradient(180deg, #b3231f, #8f1a18); border: 1px solid #d9b465; color: #fbe9cf; box-shadow: 0 6px 18px rgba(179,35,31,.35); }
+.doom-ghost { background: #1c1417; border: 1px solid #b48b3e; color: #f1e6d2; }
+.doom-ghost .scales { width: 22px; height: 19px; color: #d9b465; flex: none; }
+.doom-appeal { width: 100%; max-width: 480px; display: grid; gap: 10px; text-align: left; }
+.doom-foot { margin-top: auto; padding-top: 6px; pointer-events: none; }
+.doom-foot img { display: block; width: 100%; height: auto; max-height: 150px; object-fit: cover; object-position: center top; margin-bottom: calc(-1 * env(safe-area-inset-bottom)); -webkit-mask-image: linear-gradient(transparent, #000 35%); mask-image: linear-gradient(transparent, #000 35%); }
 @media (prefers-reduced-motion: reduce) {
-  .hell-tendrils .tendril, .hell-title, .judge-emblem, .punish-field, .fine-box { animation: none; }
+  .modal.hell, .judge-emblem, .punish-field, .fine-box { animation: none; }
+}
+
+/* =========================================================================
+ * Urteil fällen – Familiengericht: Papier, Jadegrün, Gold
+ * ======================================================================= */
+@font-face {
+  font-family: "Familie Serif";                   /* Fraunces (OFL) – für Gericht & Strafe */
+  src: url("fonts/fraunces-600.woff2") format("woff2");
+  font-weight: 500 700;
+  font-display: swap;
+}
+.bd-court { background: rgba(30, 40, 30, .55); }
+.modal.court {
+  --surface: #fbf5e8; --bg: #f5eedd; --text: #1f2a22; --muted: #6a6656; --border: #d9cfb6;
+  --jade: #1f4a2e; --jade-soft: #dfe7d3; --gold: #b8913f;
+  padding: 0; color: var(--text); overflow-x: hidden;
+  background: #f7f0e1 radial-gradient(ellipse at 50% 120%, rgba(185,145,63,.12), transparent 60%);
+}
+.court-hero { position: relative; margin-top: calc(-1 * env(safe-area-inset-top)); }
+.court-art { display: block; width: 100%; height: auto; aspect-ratio: 852 / 470; object-fit: cover; }
+.court-titles { position: absolute; left: 6%; top: calc(env(safe-area-inset-top) + 7%); display: grid; gap: 6px; max-width: 46%; }
+.court-kicker { font: 600 clamp(.66rem, 2.6vw, .82rem)/1 "Familie Serif", Georgia, serif; letter-spacing: .3em; text-transform: uppercase; color: #2d3a31; }
+.court-titles h2 { margin: 0; font: 600 clamp(2.4rem, 11vw, 3.6rem)/.98 "Familie Serif", Georgia, serif; color: var(--jade); letter-spacing: -.01em; }
+.court-x { position: absolute; right: 10px; top: calc(env(safe-area-inset-top) + 10px); width: 44px; height: 44px; border: 0; border-radius: 50%; background: rgba(247,240,225,.6); color: var(--jade); font-size: 1.5rem; line-height: 1; cursor: pointer; display: grid; place-items: center; padding: 0; }
+.court-divider { margin: 4px 0 0; padding: 0 16px; width: auto; }
+.court-divider span { position: relative; color: var(--gold); background: #f7f0e1; padding: 0 10px; font-size: 1rem; line-height: 1; }
+.court-form { padding: 14px 16px calc(20px + env(safe-area-inset-bottom)); display: grid; gap: 12px; }
+.court-defendant { position: relative; display: flex; align-items: center; gap: 14px; padding: 10px 16px 10px 12px; border-radius: 18px; background: var(--jade-soft); cursor: pointer; }
+.court-defendant > img { width: 64px; height: 64px; flex: none; }
+.cd-text { display: grid; flex: 1; min-width: 0; }
+.cd-text small { font-size: .9rem; color: #46523f; }
+.cd-text b { font: 600 1.9rem/1.1 "Familie Serif", Georgia, serif; color: var(--jade); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cd-chev { width: 26px; height: 26px; color: var(--jade); flex: none; }
+.court-defendant select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.court-defendant:has(select:focus-visible) { outline: 3px solid var(--gold); outline-offset: 2px; }
+.court-h { margin: 8px 0 0; font: 600 1.75rem/1.1 "Familie Serif", Georgia, serif; color: var(--jade); }
+.court-rules { border: 1px solid var(--border); border-radius: 14px; overflow: hidden; background: rgba(255,255,255,.35); }
+.court-rule { position: relative; display: grid; grid-template-columns: 70px 1fr auto 30px; align-items: center; gap: 12px; padding: 8px 14px 8px 8px; min-height: 72px; cursor: pointer; border-top: 1px solid var(--border); transition: background .15s; }
+.court-rule:first-child { border-top: 0; }
+.court-rule input { position: absolute; opacity: 0; pointer-events: none; }
+.cr-ico { display: grid; place-items: center; height: 60px; }
+.cr-ico .court-ico { max-width: 66px; max-height: 60px; object-fit: contain; }
+.cr-t { display: grid; gap: 2px; min-width: 0; }
+.cr-t b { font-weight: 500; font-size: 1.08rem; color: #1f2420; }
+.cr-t small { font-size: .82rem; color: var(--muted); }
+.court-rule em { font-style: normal; font-size: .95rem; padding: 3px 12px; border-radius: 999px; background: #efe2bd; color: #3b3222; min-width: 44px; text-align: center; }
+.cr-check { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #2b332c; display: grid; place-items: center; }
+.court-rule:has(input:checked) { background: var(--jade-soft); }
+.court-rule input:checked ~ .cr-check { background: var(--jade); border-color: var(--jade); }
+.court-rule input:checked ~ .cr-check::after { content: ""; width: 10px; height: 6px; border: solid #fff; border-width: 0 0 2.5px 2.5px; transform: translateY(-1px) rotate(-45deg); }
+.court-rule input:focus-visible ~ .cr-check { outline: 3px solid var(--gold); outline-offset: 2px; }
+.court-reason { position: relative; display: grid; gap: 6px; }
+.court-reason textarea { width: 100%; min-height: 96px; padding: 14px 58px 14px 16px; border-radius: 14px; border: 1.5px solid #8b8a74; background: rgba(255,255,255,.45); color: var(--text); font: inherit; font-size: 1.05rem; resize: vertical; }
+.court-reason textarea::placeholder { color: #7c7866; }
+.court-cam { position: absolute; right: 10px; top: 10px; width: 44px; height: 44px; display: grid; place-items: center; color: #3a3f37; cursor: pointer; border-radius: 10px; }
+.court-cam svg { width: 32px; height: 28px; }
+.court-cam input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.court-reason .photo-status { font-size: .8rem; }
+.court-btn { margin-top: 6px; width: 100%; min-height: 60px; border: 0; border-radius: 14px; background: var(--jade); color: #f6efdd; display: flex; align-items: center; justify-content: center; gap: 14px; font: 600 1.6rem/1 "Familie Serif", Georgia, serif; cursor: pointer; box-shadow: 0 6px 16px rgba(31,74,46,.25); }
+.court-btn .scales { width: 40px; height: 34px; }
+.court-btn:disabled { opacity: .5; }
+.court-btn:not(:disabled):active { transform: translateY(1px); }
+.court-form .error:empty { display: none; }
+@media (prefers-color-scheme: dark) {
+  .modal.court { color-scheme: light; }
 }
 
 .polaroid:active { transform: rotate(var(--rot)) scale(.97); }
@@ -3124,3 +3181,66 @@ html[data-privacy-pending] #privacy-screen {
 .bp-cmp-vals { display: grid; text-align: right; font-variant-numeric: tabular-nums; }
 .bp-cmp-dist { grid-column: 1 / -1; display: flex; height: 6px; border-radius: 3px; overflow: hidden; gap: 1px; }
 .bp-cmp-dist i { background: var(--lv); }
+
+/* =========================================================================
+ * Board der Schande – Gericht-Look (Papier, dunkle Tafel, Gold)
+ * ======================================================================= */
+.modal.court, .modal.hell, .board.shame { font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+body.on-schande { --bg: #f4ecdc; --surface: #f4ecdc; --text: #1f2a22; --muted: #6c6553; --border: #d8ccb0; background: #f4ecdc; color-scheme: light; }
+body.on-schande .topbar { border-bottom: 0; background: #f4ecdc; }
+body.on-schande .topbar h1 { font-family: "Familie Serif", Georgia, serif; font-weight: 600; color: #1c2a22; -webkit-text-stroke: 0; text-shadow: none; letter-spacing: -.005em; }
+.board.shame { gap: 16px; color: #1f2a22; grid-template-columns: minmax(0, 1fr); }
+.shame .court-divider { margin-top: -10px; padding: 0; }
+.shame .court-divider span { background: #f4ecdc; font-size: .7rem; }
+.shame-slate {
+  position: relative; overflow: hidden; border-radius: 16px; padding: 0 12px; color: #f1e6d2;
+  background: #1d1b1c url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  box-shadow: 0 10px 26px rgba(40,25,10,.35);
+}
+.shame-slate::before { content: ""; position: absolute; inset: 7px; border: 1px solid #b48b3e; border-radius: 11px; pointer-events: none; z-index: 2; }
+.shame-art { display: block; width: calc(100% + 24px); max-width: none; margin: 0 -12px; height: auto; }
+.shame-art.top { -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
+.shame-art.bottom { margin-top: -4px; -webkit-mask-image: linear-gradient(transparent, #000 45%); mask-image: linear-gradient(transparent, #000 45%); }
+.shame .pins { margin-top: -4px; }
+.shame .chalk.pending, .shame .chalk .over { font-family: inherit; }
+.shame .pin-col { width: 150px; }
+.shame .polaroid { width: 134px; padding: 9px 9px 0; background: #f3ead6; box-shadow: 0 8px 18px rgba(0,0,0,.6); }
+.shame .polaroid .photo { height: 120px; }
+.shame .polaroid .caption { font-family: "Familie Serif", Georgia, serif; font-weight: 600; color: #1f2a22; font-size: 1.2rem; padding: 7px 0 10px; }
+.shame .polaroid .pin { width: 18px; height: 18px; margin-left: -9px; top: -9px; }
+.shame .chalk.count { font: 600 1.75rem/1 "Familie Serif", Georgia, serif; color: #f1e6d2; text-shadow: none; letter-spacing: .02em; }
+.shame .doom-divider { margin: 16px 0 8px; }
+.shame .doom-divider i { box-shadow: 0 0 0 4px #1d1b1c; }
+.shame .board-note { margin: 0 8px; text-align: center; font-size: .92rem; line-height: 1.45; color: #e8dcc4; }
+.shame .chalk-link { display: block; margin: 10px auto 0; background: none; border: 0; color: #d9b465; text-decoration: underline; cursor: pointer; font: inherit; font-size: .95rem; position: relative; z-index: 3; }
+.shame-sec { display: grid; gap: 8px; }
+.shame-sec-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 10px; }
+.shame-sec-head h3 { margin: 0; font: 600 clamp(1.7rem, 7.5vw, 2.3rem)/1.1 "Familie Serif", Georgia, serif; color: #1c2a22; }
+.shame-outline { border: 1.5px solid #1f2a22; background: transparent; color: #1f2a22; border-radius: 12px; padding: 8px 14px; font: 600 1rem/1.2 "Familie Serif", Georgia, serif; cursor: pointer; white-space: nowrap; }
+.shame-outline.small { justify-self: center; font-size: .92rem; }
+.shame-label { display: flex; align-items: center; gap: 12px; margin: 6px 0 0; font: 600 .8rem/1 "Familie Serif", Georgia, serif; letter-spacing: .22em; text-transform: uppercase; color: #9a6a2e; }
+.shame-label::after { content: ""; flex: 1; height: 1px; background: #b48b3e; }
+.shame .rules { gap: 0; }
+.shame .rule { border-bottom: 1px solid #cdbd98; padding: 6px 0; font-family: inherit; }
+.shame .rule-top { display: grid; grid-template-columns: 64px 1fr auto; align-items: center; gap: 12px; }
+.shame .rule-ico { display: grid; place-items: center; height: 54px; }
+.shame .rule-ico img { max-width: 60px; max-height: 54px; object-fit: contain; }
+.shame .rule-top b { font-weight: 500; font-size: 1.05rem; color: #1f2a22; }
+.shame .rule-value { background: #efdcae; color: #2b2416; padding: 5px 12px; border-radius: 999px; font-size: .92rem; font-weight: 600; }
+.shame .rule p, .shame .rule-meta, .shame .rule-actions, .shame .rule .card-photos { margin-left: 76px; }
+.shame .rule p { margin-top: 0; color: var(--muted); opacity: 1; font-size: .9rem; }
+.shame .rule-meta { color: var(--muted); opacity: 1; }
+.shame .rule.proposal { border: 1.5px dashed #b48b3e; border-radius: 12px; padding: 8px; margin-bottom: 6px; background: rgba(255,255,255,.35); }
+.shame-btn { background: #1f4a2e; color: #f6efdd; border: 1.5px solid #1f4a2e; }
+.shame-btn.ghost { background: transparent; color: #1f2a22; border-color: #1f2a22; }
+.shame .log-row { background: rgba(255,255,255,.45); border: 1px solid #d8ccb0; color: #1f2a22; font-family: inherit; }
+.shame .log-row.status-pending, .shame .log-row.status-appealed { border-style: dashed; border-color: #b48b3e; }
+.shame .log-who { color: #9a2a22; font-weight: 600; }
+.shame .punish-field {
+  gap: 16px; border-radius: 16px; min-height: 76px; margin: 6px 0 4px; width: 100%;
+  background: radial-gradient(ellipse at 50% 0%, #b02a24, #7d1715 75%); border: 2px solid #c9a050;
+  box-shadow: inset 0 0 0 3px #7d1715, inset 0 0 0 4px rgba(217,180,101,.7), 0 8px 20px rgba(125,23,21,.35);
+  animation: none;
+}
+.shame .punish-field .scales { width: 46px; height: 40px; color: #e0b95e; flex: none; }
+.shame .punish-label { font: 600 2.1rem/1 "Familie Serif", Georgia, serif; color: #f6e7cc; -webkit-text-stroke: 0; text-shadow: none; letter-spacing: 0; }

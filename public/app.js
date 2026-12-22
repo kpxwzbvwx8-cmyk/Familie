@@ -7913,25 +7913,18 @@ function judgeHeadHtml(title, sub = '', closable = true) {
   </div>`;
 }
 
-/** Schattenarme mit roten Spitzen – nur für den Bestraften */
-function shadowTendrils() {
-  const arms = [
-    [-8, 120, 'M20 130 C60 90 30 50 80 30 C110 18 120 40 150 22'],
-    [-4, 120, 'M40 135 C90 100 70 60 120 52 C160 46 170 70 210 48'],
-    [0, 120, 'M60 140 C120 115 110 80 160 82 C205 84 215 104 255 86'],
-    [4, 120, 'M70 145 C130 140 150 112 200 120 C240 126 250 146 290 132'],
-  ];
-  return `<svg class="hell-tendrils" viewBox="0 0 300 150" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-    ${arms.map(([d, , path], i) => {
-      const end = path.trim().split(' ').slice(-2).map(Number);
-      return `<g class="tendril" style="--d:${i * 0.35}s;--r:${d}deg">
-        <path d="${path}" fill="none" stroke="#0d0a0e" stroke-width="18" stroke-linecap="round"/>
-        <path d="${path}" fill="none" stroke="#4b2b55" stroke-width="7" stroke-linecap="round" opacity=".55" stroke-dasharray="12 9"/>
-        <circle cx="${end[0]}" cy="${end[1]}" r="9" fill="#d43a45"/><circle cx="${end[0] + 3}" cy="${end[1] - 2}" r="3" fill="#ff8a8a"/>
-      </g>`;
-    }).join('')}
-  </svg>`;
+/** Bildchen zum Vergehen – passend zum Titel aus dem Strafkatalog (sonst keins) */
+const COURT_ICONS = [
+  [/mehrere|flaschen/i, 'flaschen'], [/flasche/i, 'flasche'], [/m(ü|ue)ll|abfall/i, 'muell'],
+  [/chaos|unordnung|durcheinander/i, 'chaos'], [/klo|toilette|wc/i, 'klo'], [/w(ä|ae)sche/i, 'waesche'],
+];
+function courtIcon(title, dark = false) {
+  const hit = COURT_ICONS.find(([re]) => re.test(title || ''));
+  return hit ? `<img class="court-ico" src="img/court/${hit[1]}${dark ? '-dunkel' : ''}.png" alt="" aria-hidden="true">` : '';
 }
+const SCALES_SVG = `<svg class="scales" viewBox="0 0 48 40" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M24 4v32M14 36h20M8 10h32M24 4l-2 6h4z"/><circle cx="24" cy="4" r="1.6" fill="currentColor"/>
+  <path d="M8 10 2 24h12L8 10zM40 10l-6 14h12L40 10z"/><path d="M2 24a6 4 0 0 0 12 0M34 24a6 4 0 0 0 12 0"/></svg>`;
 
 /* ---- Kreidestriche --------------------------------------------------- */
 
@@ -8091,14 +8084,14 @@ function ruleHtml(r) {
   const iApproved = r.approvedBy.includes(state.me.id);
   const mine = r.createdBy === state.me.id;
   return `<li class="rule${pendingRule ? ' proposal' : ''}">
-    <div class="rule-top"><b>${esc(r.title)}</b><span class="rule-value">${strikeWord(r.value)}</span></div>
+    <div class="rule-top"><span class="rule-ico">${courtIcon(r.title)}</span><b>${esc(r.title)}</b><span class="rule-value">${strikeWord(r.value)}</span></div>
     ${r.description ? `<p>${esc(r.description)}</p>` : ''}
     ${cardPhotosHtml('rule', r)}
     ${pendingRule ? `<div class="rule-meta">Eingereicht von ${esc(nameOf(r.createdBy))} · beglaubigt ${r.approvedBy.length}/${state.users.length}
         (${state.users.map((u) => `${r.approvedBy.includes(u.id) ? '✓' : '○'} ${esc(u.firstName)}`).join(', ')})</div>
       <div class="rule-actions">
-        ${iApproved ? '' : `<button type="button" class="btn small chalk-btn" data-approve="${esc(r.id)}">✓ Beglaubigen</button>`}
-        <button type="button" class="btn small chalk-btn ghost" data-reject="${esc(r.id)}">${mine ? 'Zurückziehen' : '✕ Ablehnen'}</button>
+        ${iApproved ? '' : `<button type="button" class="btn small shame-btn" data-approve="${esc(r.id)}">✓ Beglaubigen</button>`}
+        <button type="button" class="btn small shame-btn ghost" data-reject="${esc(r.id)}">${mine ? 'Zurückziehen' : '✕ Ablehnen'}</button>
       </div>` : ''}
   </li>`;
 }
@@ -8123,36 +8116,32 @@ function renderBoard(view) {
   const { fresh, paused } = takeFreshStrikes();
   const freshOf = (id) => fresh.filter((s) => s.userId === id).reduce((a, s) => a + s.value, 0);
   view.innerHTML = `${CHALK_DEFS}
-  <div class="board${paused ? ' burn-paused' : ''}">
-    <div class="stone-frame">
-      <div class="slate">
-        <h2 class="chalk chalk-title">Board der Schande</h2>
-        <div class="pins${fresh.length ? ' has-burn' : ''}">${users.map((u, i) => polaroidHtml(u, i, freshOf(u.id))).join('')}</div>
-        <p class="chalk small board-note">Bei ${FINE_STRIKES} Strichen sind 10 € fällig – erst wenn alle die Bezahlung bestätigen, werden sie von der Tafel gewischt. Im Trainerpass bleiben alle Striche stehen.</p>
-        ${toApprove ? `<button type="button" class="chalk chalk-link" data-goto="katalog">⚖️ ${toApprove} ${toApprove === 1 ? 'Grund wartet' : 'Gründe warten'} auf deine Beglaubigung</button>` : ''}
-        <div class="chalk-ledge" aria-hidden="true"><i></i><i></i></div>
-      </div>
+  <div class="board shame${paused ? ' burn-paused' : ''}">
+    <div class="court-divider" aria-hidden="true"><span>◆</span></div>
+    <div class="shame-slate">
+      <img class="shame-art top" src="img/court/board-oben.jpg" alt="">
+      <div class="pins${fresh.length ? ' has-burn' : ''}">${users.map((u, i) => polaroidHtml(u, i, freshOf(u.id))).join('')}</div>
+      <div class="doom-divider" aria-hidden="true"><i></i></div>
+      <p class="board-note">Bei ${FINE_STRIKES} Strichen werden 10 € fällig. Erst wenn alle die Zahlung bestätigen, wird die Tafel geleert. Im Trainerpass bleiben die Striche erhalten.</p>
+      ${toApprove ? `<button type="button" class="chalk-link" data-goto="katalog">⚖️ ${toApprove} ${toApprove === 1 ? 'Grund wartet' : 'Gründe warten'} auf deine Beglaubigung</button>` : ''}
+      <img class="shame-art bottom" src="img/court/board-unten.jpg" alt="">
     </div>
 
-    <section class="slate slate-small" id="katalog">
-      <div class="chalk-head"><h3 class="chalk">Strafkatalog</h3>
-        <button type="button" class="btn small chalk-btn" id="rule-new">＋ Grund einreichen</button></div>
-      ${proposals.length ? `<h4 class="chalk">Zur Beglaubigung</h4><ul class="rules">${proposals.map(ruleHtml).join('')}</ul>` : ''}
-      ${approved.length ? `<h4 class="chalk">Rechtskräftig</h4><ul class="rules">${approved.map(ruleHtml).join('')}</ul>`
-        : '<p class="chalk small">Noch keine beglaubigten Gründe. Reiche den ersten ein – alle müssen ihn beglaubigen.</p>'}
+    <section class="shame-sec" id="katalog">
+      <div class="shame-sec-head"><h3>Strafkatalog</h3>
+        <button type="button" class="shame-outline" id="rule-new">＋ Grund einreichen</button></div>
+      ${proposals.length ? `<h4 class="shame-label">Zur Beglaubigung</h4><ul class="rules">${proposals.map(ruleHtml).join('')}</ul>` : ''}
+      ${approved.length ? `<h4 class="shame-label">Rechtskräftig</h4><ul class="rules">${approved.map(ruleHtml).join('')}</ul>`
+        : '<p class="hint">Noch keine beglaubigten Gründe. Reiche den ersten ein – alle müssen ihn beglaubigen.</p>'}
     </section>
 
-    <section class="slate slate-small">
-      <div class="chalk-head"><h3 class="chalk">Protokoll</h3></div>
-      <p class="chalk small">Tippe auf einen Eintrag oder ein Polaroid – dort steht alles mit Datum und Uhrzeit.</p>
-      ${log.length ? `<ul class="log">${log.map(logRowHtml).join('')}</ul>` : '<p class="chalk small">Noch keine Striche. Erstaunlich.</p>'}
-      ${!showAll && state.strikes.length > log.length ? '<button type="button" class="chalk chalk-link" id="log-all">Alle anzeigen</button>' : ''}
+    <section class="shame-sec" id="protokoll">
+      <div class="shame-sec-head"><h3>Protokoll</h3></div>
+      <p class="hint">Tippe auf einen Eintrag oder ein Polaroid – dort steht alles mit Datum und Uhrzeit.</p>
+      ${log.length ? `<ul class="log">${log.map(logRowHtml).join('')}</ul>` : '<p class="hint">Noch keine Striche. Erstaunlich.</p>'}
+      ${!showAll && state.strikes.length > log.length ? '<button type="button" class="shame-outline small" id="log-all">Alle anzeigen</button>' : ''}
     </section>
-    <button type="button" class="punish-field" id="punish-btn">
-      <span class="punish-chain" aria-hidden="true"></span>
-      <span class="punish-label">Bestrafen</span>
-      <span class="punish-chain" aria-hidden="true"></span>
-    </button>
+    <button type="button" class="punish-field" id="punish-btn">${SCALES_SVG}<span class="punish-label">Bestrafen</span></button>
   </div>`;
 
   $('#punish-btn', view).addEventListener('click', openPunishForm);
@@ -8499,32 +8488,44 @@ async function openPunishForm() {
   const rules = state.rules.filter((r) => r.approvedAt);
   if (!others.length) { toast('Es gibt noch niemanden, den du bestrafen könntest.'); return; }
   openModal(
-    `${judgeHeadHtml('Urteil fällen', 'Im Namen der Familie')}
-     <form class="form" id="punish-form">
-       <div class="field"><span>Angeklagt</span>
-         <div class="defendants">${others.map((u, i) => `<label class="defendant" style="${colorVars(u.color)}">
-           <input type="radio" name="user" value="${esc(u.id)}" ${i === 0 ? 'checked' : ''}>
-           <span><span class="mini-photo">${avatarHtml(u)}</span>${esc(u.firstName)}</span></label>`).join('')}</div>
+    `<div class="court-hero">
+       <img class="court-art" src="img/court/urteil-kopf.jpg" alt="">
+       <div class="court-titles"><span class="court-kicker">Familiengericht</span><h2>Urteil<br>fällen</h2></div>
+       <button type="button" class="court-x" data-close aria-label="Schließen">✕</button>
+     </div>
+     <div class="court-divider" aria-hidden="true"><span>✦</span></div>
+     <form class="court-form" id="punish-form">
+       <label class="court-defendant">
+         <img src="img/court/olive.png" alt="" aria-hidden="true">
+         <span class="cd-text"><small>Angeklagt</small><b data-def-name>${esc(others[0].firstName)}</b></span>
+         <svg class="cd-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+         <select name="user" aria-label="Angeklagt">${others.map((u) => `<option value="${esc(u.id)}">${esc(u.firstName)}</option>`).join('')}</select>
+       </label>
+       <h3 class="court-h">Vergehen</h3>
+       ${rules.length ? `<div class="court-rules">${rules.map((r) => `<label class="court-rule">
+          <input type="radio" name="rule" value="${esc(r.id)}">
+          <span class="cr-ico">${courtIcon(r.title)}</span>
+          <span class="cr-t"><b>${esc(r.title)}</b>${r.description ? `<small>${esc(r.description)}</small>` : ''}</span>
+          <em>${fmtNum(r.value)}</em>
+          <i class="cr-check" aria-hidden="true"></i></label>`).join('')}</div>`
+         : '<p class="hint">Noch keine beglaubigten Gründe. Reiche zuerst einen im Strafkatalog ein.</p>'}
+       <h3 class="court-h">Begründung</h3>
+       <div class="card-photo-picker court-reason">
+         <textarea name="reason" maxlength="500" required placeholder="Was ist passiert?"></textarea>
+         <label class="court-cam" aria-label="Bilder hinzufügen"><svg viewBox="0 0 32 28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 9a3 3 0 0 1 3-3h4l2-3h7l2 3h2a3 3 0 0 1 3 3v6M3 9v12a3 3 0 0 0 3 3h13"/><circle cx="14.5" cy="15" r="5"/><path d="M26 19v8M22 23h8" stroke-linecap="round"/></svg><input type="file" accept="image/*" multiple></label>
+         <small class="photo-status hint" role="status"></small>
+         <button type="button" class="btn small photo-skip" hidden>Auswahl verwerfen</button><div class="photo-thumbs"></div>
        </div>
-       <div class="field"><span>Vergehen</span>
-         ${rules.length ? `<div class="rule-pick">${rules.map((r) => `<label class="rule-opt">
-            <input type="radio" name="rule" value="${esc(r.id)}">
-            <span><b>${esc(r.title)}</b><em>${strikeWord(r.value)}</em>${r.description ? `<small>${esc(r.description)}</small>` : ''}</span></label>`).join('')}</div>`
-          : '<p class="hint">Noch keine beglaubigten Gründe. Reiche zuerst einen im Strafkatalog ein.</p>'}
-       </div>
-       <label class="field"><span>Begründung – warum vergibst du den Strich jetzt?</span>
-         <textarea name="reason" maxlength="500" required placeholder="z. B. Heute Abend schon wieder alles stehen gelassen"></textarea></label>
-       ${photoPickerHtml()}
        <p class="error" id="punish-error"></p>
-       <div class="modal-actions">
-         <button type="button" class="btn" data-close>Abbrechen</button>
-         <button type="submit" class="btn judge-btn" ${rules.length ? '' : 'disabled'}>⚖️ Urteil verkünden</button>
-       </div>
+       <button type="submit" class="court-btn" ${rules.length ? '' : 'disabled'}>${SCALES_SVG}<span>Urteil fällen</span></button>
      </form>`,
     {
-      cls: 'judge',
+      full: true,
+      cls: 'court',
       onMount: (modal, close) => {
         const form = $('#punish-form', modal);
+        const sel = form.elements.user;
+        sel.addEventListener('change', () => { $('[data-def-name]', modal).textContent = sel.selectedOptions[0].textContent; });
         const photos = mountPhotoPicker(form);
         const err = $('#punish-error', modal);
         form.addEventListener('submit', async (e) => {
@@ -8536,7 +8537,7 @@ async function openPunishForm() {
           const btn = form.querySelector('[type=submit]');
           btn.disabled = true;
           try {
-            const userId = form.querySelector('[name=user]:checked').value;
+            const userId = form.elements.user.value;
             const s = mapStrike(must(await sb.rpc('give_strike_with_photos', { p_user: userId, p_rule: rule, p_reason: reason, p_photos: await photos.read() })));
             upsertBy(state.strikes, s, true);
             invokeQuiet({ action: 'strike', event: 'given', strikeId: s.id });
@@ -8596,36 +8597,37 @@ function openPunishment(s) {
   const canAppeal = !forced && !s.final && s.givenBy;
   const again = s.history.some((h) => h.type === 'upheld');
   openModal(
-    `<div class="hell-sky">${shadowTendrils()}</div>
-     <div class="hell-band" aria-hidden="true"></div>
-     <div class="hell-body">
-       <p class="hell-kicker">${forced ? 'Das Urteil ist rechtskräftig' : again ? 'Dein Einspruch wurde abgewiesen' : `${esc(judge)} hat dich bestraft`}</p>
-       <h2 class="hell-title">VERURTEILT!</h2>
-       <div class="hell-value">+${fmtNum(s.value)}<span>${Number(s.value) === 1 ? 'Strich' : 'Striche'}</span></div>
-       <div class="hell-card">
-         <div class="hell-label">Verstoß</div>
-         <div class="hell-offense">${esc(s.title)}</div>
-         ${s.description ? `<p>${esc(s.description)}</p>` : ''}
-         <div class="hell-label">Begründung von ${esc(judge)}</div>
-         <p class="hell-reason">„${esc(s.reason)}“</p>
-         ${s.verdictText ? `<div class="hell-label">${forced ? 'Urteil (ohne weiteren Einspruch)' : 'Neues Urteil'}</div><p class="hell-reason">„${esc(s.verdictText)}“</p>` : ''}
+    `<div class="doom-sky"><img src="img/court/strafe-kopf.jpg" alt=""></div>
+     <div class="doom-body">
+       <p class="doom-kicker">${forced ? 'Das Urteil ist rechtskräftig' : again ? 'Dein Einspruch wurde abgewiesen' : `${esc(judge)} hat dich bestraft`}</p>
+       <h2 class="doom-title">Verurteilt!</h2>
+       <div class="doom-value"><b>+${fmtNum(s.value)}</b><span>${Number(s.value) === 1 ? 'Strich' : 'Striche'}</span></div>
+       <div class="doom-divider" aria-hidden="true"><i></i></div>
+       <div class="doom-card">
+         <div class="doom-label">Verstoß</div>
+         <div class="doom-offense">${courtIcon(s.title, true)}<div><h3>${esc(s.title)}</h3>${s.description ? `<p>${esc(s.description)}</p>` : ''}</div></div>
+         <hr>
+         <div class="doom-label">Begründung von ${esc(judge)}</div>
+         <p class="doom-reason">${esc(s.reason)}</p>
+         ${s.verdictText ? `<hr><div class="doom-label">${forced ? 'Urteil (ohne weiteren Einspruch)' : 'Neues Urteil'}</div><p class="doom-reason">${esc(s.verdictText)}</p>` : ''}
          ${evidenceHtml(s)}
        </div>
-       ${forced ? '<p class="hell-note">🔨 Durchgeboxt – ein weiterer Einspruch ist nicht möglich.</p>' : ''}
-       <form class="hell-appeal" id="appeal-form" hidden>
+       ${forced ? '<p class="doom-note">🔨 Durchgeboxt – ein weiterer Einspruch ist nicht möglich.</p>' : ''}
+       <form class="doom-appeal" id="appeal-form" hidden>
          <label class="field"><span>Dein Einspruch</span>
            <textarea name="text" maxlength="1000" required placeholder="Erkläre dich …"></textarea></label>
          <p class="error" id="appeal-error"></p>
-         <div class="hell-actions">
-           <button type="button" class="btn hell-ghost" id="appeal-cancel">Zurück</button>
-           <button type="submit" class="btn hell-btn">Einspruch einreichen</button>
+         <div class="doom-actions">
+           <button type="button" class="btn doom-ghost" id="appeal-cancel">Zurück</button>
+           <button type="submit" class="btn doom-btn">Einspruch einreichen</button>
          </div>
        </form>
-       <div class="hell-actions" id="hell-main">
-         ${canAppeal ? '<button type="button" class="btn hell-ghost" id="appeal-open">⚖️ Einspruch einlegen</button>' : ''}
-         <button type="button" class="btn hell-btn" id="ack">${forced ? 'Hinnehmen' : 'Strich anerkennen'}</button>
+       <div class="doom-actions" id="hell-main">
+         ${canAppeal ? `<button type="button" class="btn doom-ghost" id="appeal-open">${SCALES_SVG}<span>Einspruch einlegen</span></button>` : ''}
+         <button type="button" class="btn doom-btn" id="ack">${forced ? 'Hinnehmen' : 'Strich anerkennen'}</button>
        </div>
-     </div>`,
+     </div>
+     <div class="doom-foot" aria-hidden="true"><img src="img/court/strafe-fuss.jpg" alt=""></div>`,
     {
       dismissible: false,
       full: true,
@@ -8838,8 +8840,17 @@ function openDossier(userId) {
  *  blau für Trainer, rosa für Trainerinnen
  * ---------------------------------------------------------------------- */
 
-const APP_VERSION = '2.0.11';
+const APP_VERSION = '2.0.12';
 const CHANGELOG = [
+  {
+    version: '2.0.12', date: '2026-12-22', title: 'Das Familiengericht in neuem Gewand',
+    intro: 'Board der Schande, Urteil und Strafe sehen jetzt aus wie gemalt.',
+    items: [
+      '⚖️ Board der Schande: dunkle Tafel mit Polaroids, Kreidestrichen und Bergen – darunter der Strafkatalog mit Bildchen',
+      '🌿 „Urteil fällen“ im hellen Familiengericht: Angeklagte wählen, Vergehen antippen, kurz begründen – fertig',
+      '🌘 „Verurteilt!“ – der Strafbildschirm in Schwarz, Blutrot und Gold, mit Einspruch oder Anerkennen',
+    ],
+  },
   {
     version: '2.0.11', date: '2026-12-14', title: 'Protokoll als PDF',
     intro: 'Für den nächsten Arzttermin.',
@@ -10351,7 +10362,8 @@ function openBpExport() {
 function render() {
   const view = $('#view');
   $('#tab-title').textContent = TABS[state.tab];
-  $('#tab-title').classList.toggle('long', TABS[state.tab].length > 12); // lange Titel etwas kleiner statt abgeschnitten
+  $('#tab-title').classList.toggle('long', TABS[state.tab].length > 12);
+  document.body.classList.toggle('on-schande', state.tab === 'schande'); // Gericht-Look: Papier, Serifenschrift // lange Titel etwas kleiner statt abgeschnitten
   document.title = state.tab === 'start' ? 'Familie' : `${TABS[state.tab]} · Familie`;
   document.querySelectorAll('.tabbar [data-tab]').forEach((b) => {
     const active = b.dataset.tab === state.tab;
